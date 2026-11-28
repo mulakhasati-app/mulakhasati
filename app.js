@@ -139,11 +139,20 @@ async function route() {
   setProtected(name === 'lesson' || name === 'quiz' || name === 'exam' || name === 'contest');
   window.scrollTo(0, 0);
   $app.innerHTML = '<div class="center muted">جارٍ التحميل…</div>';
-  try { await (routes[name] || pageWelcome)(...parts.slice(1)); }
+  try { await (routes[name] || pageWelcome)(...parts.slice(1)); addBackBar(name); }
   catch (e) {
     console.error(e);
     $app.innerHTML = `<div class="notice n-bad">حدث خطأ: ${esc(e.message || e)}</div><a class="btn btn-light" href="#/">الرئيسية</a>`;
   }
+}
+// زر رجوع واضح أعلى كل صفحة داخلية: يعود إلى الصفحة الأعلى مباشرة (آخر رابط في شريط المسار)
+function addBackBar(name) {
+  if (!name || name === 'welcome' || name === 'quiz' || name === 'exam' || name === 'contest' || name === 'admin') return;
+  if (!$app || $app.querySelector('.backbar')) return;
+  const links = $app.querySelectorAll('.crumbs a');
+  const href = links.length ? links[links.length - 1].getAttribute('href') : '#/';
+  if (!href || href === location.hash) return;
+  $app.insertAdjacentHTML('afterbegin', `<a class="backbar" href="${href}" style="display:block;margin:0 0 10px;padding:10px 14px;background:#1f7a56;color:#fff;border-radius:10px;text-decoration:none;font-weight:700;text-align:center">→ رجوع</a>`);
 }
 window.addEventListener('hashchange', route);
 
