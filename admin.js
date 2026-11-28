@@ -198,7 +198,9 @@ async function admContent(box) {
   if (A.field) crumbs.push(`<a href="#" data-act="nav" data-to="4">${esc(A.field.name)}</a>`);
   if (A.exam) crumbs.push(`<a href="#" data-act="nav" data-to="4">${esc(A.exam.name)}</a>`);
   if (A.lesson) crumbs.push(esc(A.lesson.name));
+  const depth = A.lesson ? 5 : (A.field || A.exam) ? 4 : A.subject ? 3 : A.level ? 2 : A.stage ? 1 : 0;
   let html = `<div class="crumbs">${crumbs.join(' › ')}</div>`;
+  if (depth > 0) html += `<a href="#" data-act="nav" data-to="${depth - 1}" style="display:block;margin:0 0 12px;padding:11px 14px;background:#1f7a56;color:#fff;border-radius:10px;text-decoration:none;font-weight:700;text-align:center">→ رجوع</a>`;
 
   box.onclick = e => admContentClick(e, box);
 
