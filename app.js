@@ -558,7 +558,7 @@ async function pageContest(id) {
     <div class="card">${c.description ? esc(c.description) + '<br>' : ''}
       ⏱ المدة: <b>${c.duration_min} دقيقة</b>${c.num_questions ? `<br>عدد الأسئلة: <b>${c.num_questions}</b>` : ''}<br>
       لكل سؤال خمسة خيارات، وقد يكون صحيحاً منها خيار واحد أو أكثر (حتى الخمسة).<br>
-      ${c.partial ? 'التنقيط جزئي: كل خيار صحيح يحسب، وكل خيار خاطئ يُنقص.' : 'يُحتسب السؤال إذا اخترتَ كل الخيارات الصحيحة ولا شيء غيرها.'}<br>
+      التنقيط بطريقة اللجنة الوطنية للمسابقات: كل خيار صحيح تختاره يُضيف نقطة، وكل خيار خاطئ تختاره يُنقص نقطة، ولا تقل نقطة السؤال عن صفر. المعدل من 20.<br>
       عند انتهاء الوقت يُرسَل الامتحان تلقائياً.</div>
     <button class="btn-block" id="cstart" style="margin-top:12px">ابدأ الامتحان</button>`;
   $('#cstart').onclick = () => startContest(c, back);
@@ -602,7 +602,7 @@ async function startContest(c, back) {
 function showContestResult(c, qs, res, opts, back, auto) {
   const [label, cls] = levelLabel(res.score_pct);
   const det = Object.fromEntries(res.details.map(d => [d.id, d]));
-  const on20 = Math.round(res.score_pct / 5 * 100) / 100;
+  const on20 = res.avg20 != null ? res.avg20 : Math.round(res.score_pct / 5 * 100) / 100;
   window.scrollTo(0, 0);
   $app.innerHTML = `
     <h1>نتيجة: ${esc(c.title)}</h1>
@@ -610,7 +610,7 @@ function showContestResult(c, qs, res, opts, back, auto) {
     <div class="score ${cls}"><div class="pct">${res.score_pct}%</div>
       <div style="font-size:22px;font-weight:800">المستوى: ${label}</div>
       <div>العلامة: ${on20} / 20</div>
-      <div>${res.correct} سؤالاً كاملاً من ${res.total}</div>
+      <div>النقاط: ${res.points} من ${res.total} · ${res.correct} سؤالاً كاملاً</div>
       <div class="bar"><i style="width:${res.score_pct}%"></i></div></div>
     <a class="btn btn-block" href="#/contest/${c.id}" onclick="route()">إعادة الامتحان</a>
     <a class="btn btn-line btn-block" style="margin-top:10px" href="${back}">العودة للمستوى</a>

@@ -166,10 +166,10 @@ const ENT = {
     fields: [{ k: 'name', l: 'اسم المجال (مثال: القرآن الكريم وتفسيره)', t: 'text' }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
   exams: { table: 'exams', single: 'اختبار', parent: 'subject_id', label: r => (r.kind === 'solved' ? '✍️ ' : '') + r.title,
     fields: [{ k: 'title', l: 'عنوان الاختبار (مثال: اختبار الفصل الأول)', t: 'text' }, { k: 'description', l: 'وصف قصير (اختياري)', t: 'text', opt: true }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
-  contests: { table: 'contests', single: 'امتحان', parent: 'level_id', label: r => `${r.title} — ${r.duration_min} د${r.num_questions ? ' — ' + r.num_questions + ' سؤال' : ''}${r.partial ? ' — تنقيط جزئي' : ''}`,
+  contests: { table: 'contests', single: 'امتحان', parent: 'level_id', label: r => `${r.title} — ${r.duration_min} د${r.num_questions ? ' — ' + r.num_questions + ' سؤال' : ''}`,
     fields: [{ k: 'title', l: 'عنوان الامتحان', t: 'text' }, { k: 'description', l: 'وصف قصير (اختياري)', t: 'text', opt: true },
       { k: 'duration_min', l: 'مدة الامتحان بالدقائق', t: 'number' }, { k: 'num_questions', l: 'عدد الأسئلة (0 = كل الأسئلة المرفوعة، وإلا يُختار هذا العدد عشوائياً)', t: 'number' },
-      { k: 'partial', l: 'التنقيط (0 = السؤال كاملاً أو لا شيء، 1 = جزئي)', t: 'number' }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
+      { k: 'sort', l: 'الترتيب', t: 'number' }] },
   lessons: { table: 'lessons', single: 'درس', parent: 'field_id', label: r => r.title,
     fields: [{ k: 'title', l: 'عنوان الدرس', t: 'text' }, { k: 'sort', l: 'الترتيب', t: 'number' }] }
 };
