@@ -218,8 +218,10 @@ async function admContent(box) {
     const [fds, exs] = await Promise.all([get('fields', 'subject_id', A.subject.id), get('exams', 'subject_id', A.subject.id)]);
     html += entSection('fields', `مجالات «${esc(A.subject.name)}»`, fds, true);
     html += `<button class="btn-light btn-block" data-act="packimp" style="margin-top:8px">📦 استيراد مجال كامل (دروس + أسئلة) بلصق واحد</button>`;
+    html += `<button class="btn-light btn-block" data-act="packsolved" style="margin-top:8px">✍️ استيراد مجال تمارين محلولة بلصق واحد</button>`;
     html += entSection('exams', `اختبارات «${esc(A.subject.name)}»`, exs, true);
     html += `<button class="btn-light btn-block" data-act="examimp" style="margin-top:8px">📦 استيراد اختبار كامل بلصق واحد</button>`;
+    html += `<button class="btn-light btn-block" data-act="examsolved" style="margin-top:8px">✍️ استيراد اختبار تمارين محلولة بلصق واحد</button>`;
   }
   else html += entSection('lessons', `دروس «${esc(A.field.name)}»`, await get('lessons', 'field_id', A.field.id), true);
   box.innerHTML = html;
@@ -240,6 +242,8 @@ async function admContentClick(e, box) {
     return admContent(box);
   }
   if (act === 'packimp') return importPack(box);
+  if (act === 'packsolved') return importPack(box, 'solved');
+  if (act === 'examsolved') return importExam(box, 'solved');
   if (act === 'examimp') return importExam(box);
   if (act === 'contestimp') return importContest(box);
   const row = id ? admCache[ent][id] : null;
@@ -346,7 +350,7 @@ function parseExams(text) {
   return out.map(x => ({ title: x.title, description: x.description, questions: parseQuestions(x.lines.join('\n')) })).filter(x => x.questions.length);
 }
 
-async function importExam(box) {
+async function importExam(box, preset) {
   const m = openModal(`<h2 style="margin-top:0">استيراد اختبار كامل</h2>
     <div class="small muted">الصق الاختبار كما أرسلته لك. سيُنشأ داخل المادة «${esc(ADM.subject.name)}» بعنوانه وأسئلته وإجاباته.</div>
 <select id="kind_sel" style="margin:8px 0"><option value="normal">القسم: الاختبارات العادية</option><option value="solved">القسم: اختبارات التمارين المحلولة</option></select>
@@ -354,6 +358,7 @@ async function importExam(box) {
     <div id="ie_info" class="small muted" style="margin:6px 0"></div>
     <button class="btn-block" id="ie_go">إنشاء الاختبار</button>`);
   const t = $('#ie_t', m), info = $('#ie_info', m);
+  if (preset) $('#kind_sel', m).value = preset;
   t.addEventListener('input', () => {
     const p = parseExams(t.value);
     info.textContent = p.length ? `تم التعرف على ${p.length} اختبار، ${p.reduce((a, x) => a + x.questions.length, 0)} سؤال` : '';
@@ -381,7 +386,7 @@ async function importExam(box) {
   };
 }
 
-async function importPack(box) {
+async function importPack(box, preset) {
   const m = openModal(`<h2 style="margin-top:0">استيراد مجال كامل</h2>
     <div class="small muted">الصق النص الكامل الذي أرسلته لك. سيُنشأ المجال بدروسه وأسئلته دفعة واحدة داخل المادة «${esc(ADM.subject.name)}».</div>
 <select id="kind_sel" style="margin:8px 0"><option value="lessons">القسم: المجالات (دروس وملخصات)</option><option value="solved">القسم: تمارين محلولة</option></select>
@@ -389,6 +394,7 @@ async function importPack(box) {
     <div id="pk_info" class="small muted" style="margin:6px 0"></div>
     <button class="btn-block" id="pk_go">إنشاء المجال</button>`);
   const t = $('#pk_t', m), info = $('#pk_info', m);
+  if (preset) $('#kind_sel', m).value = preset;
   t.addEventListener('input', () => {
     const p = parsePack(t.value);
     const nl = p.reduce((a, f) => a + f.lessons.length, 0), nq = p.reduce((a, f) => a + f.lessons.reduce((b, x) => b + x.questions.length, 0), 0);
