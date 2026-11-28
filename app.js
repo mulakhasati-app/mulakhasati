@@ -42,7 +42,8 @@ function openModal(html, wide) {
   closeModal();
   const d = document.createElement('div');
   d.className = 'back';
-  d.innerHTML = `<div class="box ${wide ? 'wide' : ''}">${html}</div>`;
+  d.innerHTML = `<div class="box ${wide ? 'wide' : ''}"><button type="button" class="modal-back" style="display:block;width:100%;margin:0 0 12px;padding:11px 14px;background:#1f7a56;color:#fff;border:0;border-radius:10px;font-size:16px;font-weight:700">→ رجوع</button>${html}</div>`;
+  d.querySelector('.modal-back').onclick = () => closeModal();
   d.addEventListener('click', e => { if (e.target === d) closeModal(); });
   $('#modal-root').appendChild(d);
   return d.firstElementChild;
