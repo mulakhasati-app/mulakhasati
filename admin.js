@@ -738,7 +738,26 @@ async function admSettings(box) {
   const opts = sel => `<optgroup label="مراحل">${stages.map(x => `<option value="stage:${x.id}" ${sel === 'stage:' + x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>
     <optgroup label="مستويات">${levels.map(x => `<option value="level:${x.id}" ${sel === 'level:' + x.id ? 'selected' : ''}>${esc(x.stages?.name)} — ${esc(x.name)}</option>`).join('')}</optgroup>`;
   const mode = S.settings.home_mode === 'custom' ? 'custom' : 'stages', em = S.settings.signup_email || 'optional';
-  box.innerHTML = `<div class="card" style="text-align:start">
+  const nowMs = Date.now(), fsMs = Date.parse(S.settings.free_start || ''), feMs = Date.parse(S.settings.free_end || '');
+  const freeOn = fsMs <= nowMs && nowMs < feMs;
+  const freeEnded = !isNaN(feMs) && feMs <= nowMs;
+  const pendingDecision = freeEnded && S.settings.free_done !== S.settings.free_end;
+  let pendCount = 0;
+  if (pendingDecision) pendCount = (await sb.from('subscriptions').select('id', { count: 'exact', head: true }).gt('ends_at', new Date(fsMs).toISOString())).count || 0;
+  const fdt = ms => new Date(ms).toLocaleString('ar-u-nu-latn');
+  const freeCard = `<div class="card" style="text-align:start" id="freecard">
+    <h3 style="margin-top:0">🎁 الوضع المجاني</h3>
+    ${freeOn ? `<div class="notice n-ok">الوضع المجاني <b>مفعّل</b> حتى ${fdt(feMs)}. يفتح كل المحتوى لأي مستخدم مسجّل.</div>
+      <button class="btn-red btn-block" id="free_stop">إيقاف الوضع المجاني الآن</button>`
+    : `<div class="small muted">عند التفعيل يستفيد كل مستخدم مسجّل من كل المحتوى مجانًا طوال المدة التي تحددها، وبعد انتهائها لا يستفيد إلا المشتركون باشتراك ساري.</div>
+      <label>المدة بالأيام</label><input type="number" id="free_d" value="7" min="0">
+      <label>وساعات إضافية</label><input type="number" id="free_h" value="0" min="0" max="23">
+      <button class="btn-block" id="free_start" style="margin-top:10px">تفعيل الوضع المجاني الآن</button>`}
+    ${pendingDecision ? `<div class="notice n-info" style="margin-top:12px">انتهى الوضع المجاني (من ${fdt(fsMs)} إلى ${fdt(feMs)}). عدد الاشتراكات التي كانت سارية عند بدايته: <b>${pendCount}</b>. ماذا تفعل بهم؟</div>
+      <button class="btn-block" id="free_ext">🔁 إعادة اشتراكهم (تمديد اشتراكهم بمدة الوضع المجاني)</button>
+      <button class="btn-light btn-block" id="free_keep" style="margin-top:8px">✔ إبقاؤهم مشتركين كما هم (بدون تمديد)</button>` : ''}
+  </div>`;
+  box.innerHTML = freeCard + `<div class="card" style="text-align:start">
     <h3 style="margin-top:0">🏠 الصفحة الرئيسية</h3>
     <label><input type="radio" name="hm" value="stages" ${mode === 'stages' ? 'checked' : ''}> عرض المراحل الدراسية كلها (الوضع الحالي)</label>
     <label><input type="radio" name="hm" value="custom" ${mode === 'custom' ? 'checked' : ''}> قائمة أحددها أنا</label>
@@ -780,6 +799,33 @@ async function admSettings(box) {
     else if (b.dataset.up != null && +b.dataset.up > 0) { const i = +b.dataset.up; [items[i - 1], items[i]] = [items[i], items[i - 1]]; }
     else if (b.dataset.dn != null && +b.dataset.dn < items.length - 1) { const i = +b.dataset.dn; [items[i + 1], items[i]] = [items[i], items[i + 1]]; }
     drawItems();
+  };
+  const upsert = rows => sb.from('settings').upsert(rows);
+  if ($('#free_start', box)) $('#free_start', box).onclick = async () => {
+    const d = +$('#free_d', box).value || 0, h = +$('#free_h', box).value || 0;
+    if (d * 24 + h <= 0) return toast('حدّد مدة أكبر من صفر');
+    const start = new Date(), end = new Date(start.getTime() + (d * 24 + h) * 36e5);
+    if (!confirm(`تفعيل الوضع المجاني الآن حتى ${end.toLocaleString('ar-u-nu-latn')} ؟`)) return;
+    const { error } = await upsert([{ key: 'free_start', value: start.toISOString() }, { key: 'free_end', value: end.toISOString() }, { key: 'free_done', value: '' }]);
+    if (error) return toast('خطأ: ' + error.message);
+    toast('تم تفعيل الوضع المجاني ✔'); admSettings(box);
+  };
+  if ($('#free_stop', box)) $('#free_stop', box).onclick = async () => {
+    if (!confirm('إيقاف الوضع المجاني الآن؟ سيفقد غير المشتركين الوصول فورًا.')) return;
+    const { error } = await upsert([{ key: 'free_end', value: new Date().toISOString() }]);
+    if (error) return toast('خطأ: ' + error.message);
+    toast('تم الإيقاف'); admSettings(box);
+  };
+  if ($('#free_ext', box)) $('#free_ext', box).onclick = async () => {
+    if (!confirm('سيُمدَّد اشتراك كل من كان اشتراكه ساريًا عند بداية الوضع المجاني بمدة الوضع المجاني. متابعة؟')) return;
+    const { data, error } = await sb.rpc('free_extend');
+    if (error) return toast('خطأ: ' + error.message);
+    toast(`تم تمديد ${data} اشتراكًا ✔`); admSettings(box);
+  };
+  if ($('#free_keep', box)) $('#free_keep', box).onclick = async () => {
+    const { error } = await sb.rpc('free_keep');
+    if (error) return toast('خطأ: ' + error.message);
+    toast('تم إبقاؤهم كما هم ✔'); admSettings(box);
   };
   $('#s_save', box).onclick = async () => {
     sync();

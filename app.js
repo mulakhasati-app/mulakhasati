@@ -25,6 +25,10 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 3200);
 }
+function freeActive() {
+  const a = Date.parse(S.settings.free_start || ''), b = Date.parse(S.settings.free_end || ''), n = Date.now();
+  return !!S.user && a <= n && n < b;
+}
 function fmtDate(d) {
   return new Date(d).toLocaleDateString('ar-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
 }
@@ -175,6 +179,7 @@ async function pageWelcome() {
   }
   $app.innerHTML = `
     <div class="hero"><h1>📚 ملخصاتي</h1><p>دروس ملخصة بصور تعبيرية واختبارات لكل مستوى دراسي</p></div>
+    ${freeActive() ? `<div class="notice n-ok">🎁 الوضع المجاني مفعّل: كل المحتوى مفتوح حتى <b>${new Date(S.settings.free_end).toLocaleString('ar-u-nu-latn')}</b></div>` : ''}
     <h2>${esc(title)}</h2>
     ${tiles}
     <div id="inst"></div>`;
@@ -222,7 +227,7 @@ async function pageLevel(id) {
     payments = await q(sb.from('payments').select('*').eq('user_id', S.user.id).eq('level_id', id).order('created_at', { ascending: false }).limit(3));
   }
 
-  if (sub || isAdmin()) {
+  if (sub || isAdmin() || freeActive()) {
     const subjects = (await q(sb.from('subjects').select('*').eq('level_id', id).order('sort').order('name'))).filter(s => !s.hidden);
     const contests = (await q(sb.from('contests').select('*').eq('level_id', id).order('sort').order('created_at'))).filter(c => !c.hidden);
     let cbest = {};
@@ -231,7 +236,7 @@ async function pageLevel(id) {
         .forEach(r => { cbest[r.contest_id] = Math.max(cbest[r.contest_id] ?? 0, r.score_pct); });
     }
     $app.innerHTML = `${crumbs}<h1>${esc(level.name)}</h1>
-      ${sub ? `<div class="notice n-ok">اشتراكك ساري حتى <b>${fmtDate(sub.ends_at)}</b></div>` : '<div class="notice n-info">عرض المدير</div>'}
+      ${sub ? `<div class="notice n-ok">اشتراكك ساري حتى <b>${fmtDate(sub.ends_at)}</b></div>` : (freeActive() && !isAdmin()) ? `<div class="notice n-ok">🎁 الوضع المجاني: كل المحتوى مفتوح لك حتى <b>${new Date(S.settings.free_end).toLocaleString('ar-u-nu-latn')}</b></div>` : '<div class="notice n-info">عرض المدير</div>'}
       <h2>المواد</h2>
       ${subjects.length
         ? `<div class="grid">${subjects.map(s => `<a class="card tile" href="#/subject/${s.id}"><span class="ico">${subjIcon(s.name)}</span>${esc(s.name)}</a>`).join('')}</div>`
