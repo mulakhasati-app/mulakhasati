@@ -76,6 +76,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green);border-co
 .summary h3{margin:12px 0 4px;color:var(--green-d)}
 .summary p{margin:8px 0}
 .summary ul{margin:8px 0;padding-inline-start:22px}
+.summary .tbl-wrap{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px}
+.summary .tbl{border-collapse:collapse;width:100%;font-size:14px;line-height:1.4}
+.summary .tbl th{background:var(--green);color:#fff;padding:7px 5px;text-align:center;font-weight:700}
+.summary .tbl td{padding:7px 5px;text-align:center;border-top:1px solid var(--line)}
+.summary .tbl tbody tr:nth-child(even){background:var(--green-l)}
+.summary .tbl td:first-child{font-weight:700}
+.summary .rule{background:#fffbea;border:1px solid #e2c35a;border-inline-start:5px solid #d9a400;border-radius:12px;padding:6px 14px;margin:12px 0}
+.summary .rule p{margin:6px 0;font-weight:600}
 
 /* quiz */
 .q{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:12px 0}

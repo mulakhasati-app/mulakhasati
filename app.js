@@ -486,7 +486,7 @@ function rich(t) {
     .replace(/\{([^{}\/]+)\/([^{}\/]+)\}/g, (m, a, b) => `<span dir="ltr" style="display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px;font-size:.92em;line-height:1.25"><span style="border-bottom:1.5px solid currentColor;padding:0 4px">${a.trim()}</span><span style="padding:0 4px">${b.trim()}</span></span>`)
     .replace(/\^([0-9a-zA-Z]+)/g, '<sup>$1</sup>')
     /* أرقام لاتينية مفصولة بمسافات (12 000) تبقى بترتيبها الصحيح داخل النص العربي */
-    .split(/(<[^>]+>)/).map(x => x.startsWith('<') ? x : x.replace(/\d+(?:[ \u00a0]\d{3})+(?:\.\d+)?/g, '<span dir="ltr">$&</span>')).join('');
+    .split(/(<[^>]+>)/).map(x => x.startsWith('<') ? x : x.replace(/[\d(][\d\s.()+\-−×÷=<>%\u00a0]*[\d)%]/g, m => `<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${m.replace(/\s+/g, ' ')}</span>`)).join('');
 }
 /* نص سؤال: يسمح بسطر رسم [[شكل: key | تعليق]] في بدايته أو نهايته */
 function richQ(t) {
@@ -496,9 +496,26 @@ function richQ(t) {
 }
 
 function fmtSummary(t) {
-  let out = '', inUl = false;
+  let out = '', inUl = false, tbl = null, box = null;
+  const endTbl = () => {
+    if (!tbl) return;
+    const rows = tbl.filter(r => !r.every(c => /^:?-{2,}:?$/.test(c)));
+    const [h, ...b] = rows;
+    out += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + h.map(c => `<th>${rich(c)}</th>`).join('') + '</tr></thead><tbody>' +
+      b.map(r => '<tr>' + r.map(c => `<td>${rich(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
+    tbl = null;
+  };
+  const endBox = () => { if (box) { out += `<div class="rule">${box.map(x => `<p>${rich(x)}</p>`).join('')}</div>`; box = null; } };
   for (const raw of String(t || '').split(/\r?\n/)) {
     const l = raw.trim();
+    if (l.startsWith('|')) {
+      if (inUl) { out += '</ul>'; inUl = false; } endBox();
+      (tbl = tbl || []).push(l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+      continue;
+    }
+    endTbl();
+    if (/^>\s?/.test(l)) { if (inUl) { out += '</ul>'; inUl = false; } (box = box || []).push(l.replace(/^>\s?/, '')); continue; }
+    endBox();
     if (/^[-•*]\s/.test(l)) { if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${rich(l.slice(2))}</li>`; continue; }
     if (inUl) { out += '</ul>'; inUl = false; }
     if (!l) continue;
@@ -506,6 +523,7 @@ function fmtSummary(t) {
     if (gm) { out += GEO(gm[1].toLowerCase(), gm[2] || ''); continue; }
     out += l.startsWith('# ') ? `<h3>${rich(l.slice(2))}</h3>` : `<p>${rich(l)}</p>`;
   }
+  endTbl(); endBox();
   return out + (inUl ? '</ul>' : '');
 }
 
