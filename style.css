@@ -136,3 +136,10 @@ body.protected img{pointer-events:none;-webkit-user-drag:none;user-drag:none}
 .upzone .up-s{font-size:.9rem;opacity:.75}
 .upzone.done{border-style:solid;background:rgba(31,122,90,.14)}
 .upzone img{max-width:100%;max-height:220px;border-radius:12px;margin-top:8px}
+
+/* بطاقة قاعدة رياضية: عنوان + معادلة منظمة في كتلة واحدة */
+.summary .fcard{position:relative;background:linear-gradient(#fffdf2,#fff8dc);border:1.5px solid #bcd0ea;border-inline-start:12px solid #86a9d6;border-radius:14px;padding:10px 14px 12px;margin:14px 0;text-align:center;box-shadow:0 2px 6px rgba(40,70,120,.10)}
+.summary .fcard .fc-tag{display:inline-block;color:#b3382f;font-weight:800;font-size:15px;margin-bottom:2px}
+.summary .fcard .fc-title{color:#c0392b;font-size:22px;font-weight:800;margin:2px 0 8px}
+.summary .fcard .fc-line{font-size:21px;font-weight:700;color:#1f2430;margin:8px 0;line-height:1.9}
+.summary .fcard .fc-line span[dir=auto]>span:first-child{border-bottom:2px solid #c0392b!important}
