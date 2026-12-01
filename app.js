@@ -4,7 +4,328 @@
    (لوحة المدير في admin.js)
    ===================================================================== */
 
-const sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+/* =====================================================================
+   طبقة العمل بلا إنترنت
+   - عند وجود إنترنت: كل شيء يمرّ إلى Supabase كالمعتاد، ثم يُحمَّل محتوى مستوياتك في الخلفية.
+   - عند انقطاعه: تُقرأ الدروس والأسئلة من الجهاز وتُصحَّح الاختبارات محلياً، وتُرسَل النتائج لاحقاً.
+   - تنتهي الصلاحية بانتهاء الاشتراك أو بعد 30 يوماً بلا اتصال، ويُكشف تراجع ساعة الهاتف.
+   ===================================================================== */
+const _sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+
+const OFF = (() => {
+  const DB = 'mlk-offline';
+  const LOCAL_RPC = ['get_quiz', 'submit_quiz', 'get_exam', 'submit_exam', 'get_contest', 'submit_contest'];
+  const REL = { stages: ['stages', 'stage_id'], levels: ['levels', 'level_id'], subjects: ['subjects', 'subject_id'],
+    fields: ['fields', 'field_id'], lessons: ['lessons', 'lesson_id'], exams: ['exams', 'exam_id'] };
+  const mem = { ident: null, packs: {}, loaded: false, sig: '', T: {}, saveT: 0 };
+  let forced = false, syncing = false, stat = '', dbp = null;
+
+  /* ---------- تخزين IndexedDB ---------- */
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction('kv', mode), r = fn(t.objectStore('kv'));
+      t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  };
+  const get = k => tx('readonly', s => s.get(k)).catch(() => undefined);
+  const set = (k, v) => tx('readwrite', s => s.put(v, k));
+  const del = k => tx('readwrite', s => s.delete(k)).catch(() => {});
+  const allKeys = () => tx('readonly', s => s.getAllKeys()).catch(() => []);
+
+  /* ---------- الاتصال ---------- */
+  const isOffline = () => forced || !navigator.onLine;
+  const isNet = e => !!e && (e.status === 0 || /failed to fetch|networkerror|network request failed|load failed|fetch|timeout|timed out|aborted/i.test(String(e.message || e)));
+  async function ping() {
+    if (!navigator.onLine) return false;
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 4500);
+    try { await fetch(CONFIG.SUPABASE_URL + '/auth/v1/health', { mode: 'no-cors', cache: 'no-store', signal: c.signal }); return true; }
+    catch (e) { return false; } finally { clearTimeout(t); }
+  }
+  const race = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+  /* ---------- تحميل الحالة من الجهاز ---------- */
+  async function ready() {
+    if (mem.loaded) return;
+    mem.loaded = true;
+    try {
+      mem.ident = (await get('ident')) || null;
+      for (const k of await allKeys()) if (String(k).startsWith('pack:')) mem.packs[k.slice(5)] = await get(k);
+    } catch (e) { console.warn(e); }
+  }
+  const hasPacks = () => Object.keys(mem.packs).length > 0 && !!mem.ident;
+
+  /* ---------- ساعة الجهاز والصلاحية ---------- */
+  const clockOk = () => Date.now() >= ((mem.ident && mem.ident.clock_last) || 0) - 5 * 60000;
+  function touchClock() {
+    if (!mem.ident || !clockOk()) return;
+    const n = Date.now();
+    if (n > (mem.ident.clock_last || 0) && n - mem.saveT > 30000) { mem.ident.clock_last = n; mem.saveT = n; set('ident', mem.ident).catch(() => {}); }
+  }
+  const packOk = id => { const p = mem.packs[id]; return !!p && clockOk() && Date.now() < p.valid_until; };
+  const levelOk = id => packOk(id);
+
+  /* ---------- جداول محلية مدمجة من الحزم السارية ---------- */
+  function build() {
+    const alive = Object.keys(mem.packs).filter(packOk);
+    const sig = alive.map(id => id + mem.packs[id].version).join('|') + '#' + (mem.ident ? (mem.ident.stamp || 0) + ':' + (mem.ident.outbox || []).length : '');
+    if (sig === mem.sig) return mem.T;
+    const M = {}, add = (t, rows) => { const m = (M[t] = M[t] || new Map()); (rows || []).forEach(r => m.set(r.id ?? r.key, r)); };
+    Object.values(mem.packs).forEach(p => { add('stages', p.body.stages); add('levels', p.body.levels); });
+    alive.forEach(id => { const b = mem.packs[id].body;
+      ['subjects', 'fields', 'lessons', 'questions', 'exams', 'exam_questions', 'contests', 'contest_questions'].forEach(t => add(t, b[t])); });
+    const T = {}; Object.keys(M).forEach(t => { T[t] = [...M[t].values()]; });
+    const id = mem.ident;
+    if (id) {
+      T.subscriptions = id.subs || []; T.profiles = id.profile ? [id.profile] : []; T.payments = id.payments || [];
+      T.settings = Object.entries(id.settings || {}).map(([key, value]) => ({ key, value }));
+      const ob = (id.outbox || []).map((o, i) => ({ id: 'o' + i, user_id: id.uid, score_pct: o.score_pct, correct: o.correct, total: o.total, created_at: o.at, kind: o.kind, ref: o.ref }));
+      T.results = [...(id.results?.results || []), ...ob.filter(o => o.kind === 'lesson').map(o => ({ ...o, lesson_id: o.ref }))];
+      T.exam_results = [...(id.results?.exam_results || []), ...ob.filter(o => o.kind === 'exam').map(o => ({ ...o, exam_id: o.ref }))];
+      T.contest_results = [...(id.results?.contest_results || []), ...ob.filter(o => o.kind === 'contest').map(o => ({ ...o, contest_id: o.ref }))];
+    }
+    mem.sig = sig; mem.T = T; return T;
+  }
+
+  /* ---------- محرك الاستعلام المحلي ---------- */
+  function splitTop(s) {
+    const out = []; let d = 0, cur = '';
+    for (const ch of s) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; }
+    if (cur.trim()) out.push(cur.trim()); return out;
+  }
+  function project(row, sel, T) {
+    let star = false; const out = {};
+    for (const it of splitTop(sel || '*')) {
+      if (it === '*') { star = true; continue; }
+      const m = it.match(/^(\w+)\(([\s\S]*)\)$/);
+      if (m) {
+        const [tbl, fk] = REL[m[1]] || [];
+        const tr = tbl && row[fk] != null ? (T[tbl] || []).find(x => x.id === row[fk]) : null;
+        out[m[1]] = tr ? project(tr, m[2], T) : null;
+      } else out[it] = row[it];
+    }
+    return star ? { ...row, ...out } : out;
+  }
+  const cmp = (a, b) => a == null ? (b == null ? 0 : 1) : b == null ? -1 : (typeof a === 'number' && typeof b === 'number') ? a - b : String(a).localeCompare(String(b), 'ar');
+  function execLocal(table, ops) {
+    const T = build(); let rows = (T[table] || []).slice(), sel = '*', single = false, maybe = false, lim = null; const ord = [];
+    for (const [k, a] of ops) {
+      if (k === 'select') sel = a[0] || '*';
+      else if (k === 'eq') rows = rows.filter(r => r[a[0]] == a[1]);
+      else if (k === 'neq') rows = rows.filter(r => r[a[0]] != a[1]);
+      else if (k === 'in') rows = rows.filter(r => a[1].includes(r[a[0]]));
+      else if (k === 'is') rows = rows.filter(r => (r[a[0]] ?? null) === a[1]);
+      else if (k === 'order') ord.push([a[0], !(a[1] && a[1].ascending === false)]);
+      else if (k === 'limit') lim = a[0];
+      else if (k === 'single') single = true;
+      else if (k === 'maybeSingle') maybe = true;
+      else return { data: null, error: { message: 'غير مدعوم بلا إنترنت' } };
+    }
+    if (ord.length) rows.sort((x, y) => { for (const [c, asc] of ord) { const r = cmp(x[c], y[c]); if (r) return asc ? r : -r; } return 0; });
+    if (lim != null) rows = rows.slice(0, lim);
+    const data = rows.map(r => project(r, sel, T));
+    if (single) return data.length === 1 ? { data: data[0], error: null } : { data: null, error: { message: 'غير متاح بلا إنترنت أو انتهت صلاحية التحميل — اتصل بالإنترنت مرة واحدة' } };
+    if (maybe) return { data: data[0] || null, error: null };
+    return { data, error: null };
+  }
+
+  /* ---------- التصحيح المحلي ---------- */
+  const bySort = (a, b) => (a.sort - b.sort) || String(a.id).localeCompare(String(b.id));
+  const r2 = x => Math.round(x * 100) / 100;
+  const noAcc = { data: null, error: { message: 'no access — اتصل بالإنترنت لتجديد الصلاحية' } };
+  async function queue(item) {
+    if (!mem.ident) return;
+    (mem.ident.outbox = mem.ident.outbox || []).push({ ...item, at: new Date().toISOString() });
+    mem.ident.stamp = (mem.ident.stamp || 0) + 1;
+    await set('ident', mem.ident).catch(() => {});
+  }
+  async function rpcLocal(name, a) {
+    const T = build();
+    if (name === 'get_quiz' || name === 'get_exam') {
+      const quiz = name === 'get_quiz', own = (quiz ? T.lessons : T.exams) || [], id = quiz ? a.p_lesson : a.p_exam;
+      if (!own.some(x => x.id === id)) return noAcc;
+      const qs = (quiz ? T.questions : T.exam_questions || []).filter(x => (quiz ? x.lesson_id : x.exam_id) === id).sort(bySort);
+      return { data: qs.map(({ id, question, options }) => ({ id, question, options })), error: null };
+    }
+    if (name === 'submit_quiz' || name === 'submit_exam') {
+      const quiz = name === 'submit_quiz', id = quiz ? a.p_lesson : a.p_exam, own = (quiz ? T.lessons : T.exams) || [];
+      if (!own.some(x => x.id === id)) return noAcc;
+      const qs = (quiz ? T.questions : T.exam_questions || []).filter(x => (quiz ? x.lesson_id : x.exam_id) === id).sort(bySort);
+      if (!qs.length) return { data: null, error: { message: 'no questions' } };
+      let ok = 0; const det = qs.map(q => {
+        const v = a.p_answers ? a.p_answers[q.id] : undefined, chosen = v == null ? -1 : Number(v);
+        if (chosen === q.correct_index) ok++;
+        return { id: q.id, chosen, correct_index: q.correct_index };
+      });
+      const pct = Math.round(ok * 100 / qs.length);
+      await queue({ kind: quiz ? 'lesson' : 'exam', ref: id, score_pct: pct, correct: ok, total: qs.length });
+      return { data: { score_pct: pct, correct: ok, total: qs.length, details: det }, error: null };
+    }
+    if (name === 'get_contest') {
+      const c = (T.contests || []).find(x => x.id === a.p_contest); if (!c) return noAcc;
+      let qs = (T.contest_questions || []).filter(x => x.contest_id === c.id);
+      for (let i = qs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [qs[i], qs[j]] = [qs[j], qs[i]]; }
+      if (c.num_questions > 0) qs = qs.slice(0, c.num_questions);
+      qs.sort((x, y) => String(x.subject).localeCompare(String(y.subject), 'ar') || (x.sort - y.sort));
+      return { data: qs.map(({ id, subject, question, options }) => ({ id, subject, question, options })), error: null };
+    }
+    if (name === 'submit_contest') {
+      const c = (T.contests || []).find(x => x.id === a.p_contest); if (!c) return noAcc;
+      const ids = new Set(a.p_ids || []);
+      const qs = (T.contest_questions || []).filter(x => x.contest_id === c.id && ids.has(x.id))
+        .sort((x, y) => String(x.subject).localeCompare(String(y.subject), 'ar') || (x.sort - y.sort));
+      if (!qs.length) return { data: null, error: { message: 'no questions' } };
+      let pts = 0, full = 0; const det = qs.map(q => {
+        const chosen = ((a.p_answers || {})[q.id] || []).map(Number), corr = q.correct || [];
+        const nc = corr.length, nw = (q.options || []).length - nc;
+        const hit = chosen.filter(x => corr.includes(x)).length, wrong = chosen.length - hit;
+        const perOk = { 1: 1, 2: 0.5, 3: 0.33, 4: 0.25, 5: 0.2 }[nc] || 0, perBad = { 4: 0.25, 3: 0.33, 2: 0.5, 1: 0.5 }[nw] || 0;
+        const got = Math.max(0, hit * perOk - wrong * perBad); pts += got; if (hit === nc && wrong === 0) full++;
+        return { id: q.id, chosen, correct: corr, got: r2(got) };
+      });
+      const pct = Math.round(pts * 100 / qs.length);
+      await queue({ kind: 'contest', ref: c.id, score_pct: pct, correct: full, total: qs.length });
+      return { data: { score_pct: pct, correct: full, total: qs.length, points: r2(pts), avg20: r2(pts / qs.length * 20), details: det }, error: null };
+    }
+    return { data: null, error: { message: 'تحتاج اتصالاً بالإنترنت' } };
+  }
+
+  /* ---------- شريط الحالة ---------- */
+  function bar() {
+    let b = document.getElementById('offbar');
+    if (!isOffline()) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('div'); b.id = 'offbar';
+      b.style.cssText = 'position:sticky;top:0;z-index:50;background:#8a5a00;color:#fff;text-align:center;padding:6px 10px;font-size:14px;font-weight:700';
+      document.body.prepend(b);
+    }
+    b.textContent = '📴 بلا إنترنت — تعمل من المحتوى المحمَّل، ونتائجك تُرسَل عند عودة الاتصال';
+  }
+
+  /* ---------- المزامنة (عند وجود إنترنت) ---------- */
+  const setStat = s => { stat = s; const el = document.getElementById('offstat'); if (el) el.textContent = s; };
+  const okRes = async p => { const r = await p; if (r.error) throw r.error; return r.data; };
+  async function sync() {
+    if (syncing || isOffline() || !S.user || isAdmin()) return;
+    syncing = true; setStat('جارٍ تحديث المحتوى للعمل بلا إنترنت…');
+    try {
+      await ready();
+      const uid = S.user.id;
+      // 1) إرسال النتائج المعلّقة
+      const out = (mem.ident && mem.ident.uid === uid && mem.ident.outbox) || [];
+      if (out.length) { try { await okRes(_sb.rpc('sync_results', { p_batch: out })); if (mem.ident) { mem.ident.outbox = []; mem.ident.stamp = (mem.ident.stamp || 0) + 1; } } catch (e) { if (isNet(e)) throw e; console.warn(e); } }
+      // 2) بياناتي
+      const [subs, payments, r1, r2_, r3] = await Promise.all([
+        okRes(_sb.from('subscriptions').select('*').eq('user_id', uid)),
+        okRes(_sb.from('payments').select('*, levels(name)').eq('user_id', uid).order('created_at', { ascending: false }).limit(10)),
+        okRes(_sb.from('results').select('*, lessons(title)').eq('user_id', uid).order('created_at', { ascending: false }).limit(60)),
+        okRes(_sb.from('exam_results').select('*, exams(title)').eq('user_id', uid).order('created_at', { ascending: false }).limit(60)),
+        okRes(_sb.from('contest_results').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(60))
+      ]);
+      const now = Date.now();
+      let levelIds = [...new Set(subs.filter(s => new Date(s.ends_at).getTime() > now).map(s => s.level_id))];
+      if (freeActive()) levelIds = [...new Set([...levelIds, ...(await okRes(_sb.from('levels').select('id').eq('hidden', false))).map(l => l.id)])];
+      const prev = mem.ident || {};
+      mem.ident = { uid, email: S.user.email || '', profile: S.profile, subs, payments, settings: S.settings,
+        results: { results: r1, exam_results: r2_, contest_results: r3 }, outbox: prev.uid === uid ? (prev.outbox || []) : [], clock_last: Math.max(prev.clock_last || 0, now), stamp: (prev.stamp || 0) + 1 };
+      await set('ident', mem.ident);
+      // 3) محتوى كل مستوى
+      let i = 0;
+      for (const id of levelIds) {
+        i++; setStat(`تحميل المحتوى (${i} من ${levelIds.length})…`);
+        const old = mem.packs[id];
+        const r = await okRes(_sb.rpc('export_level', { p_level: id, p_version: old ? old.version : null }));
+        const vu = Date.parse(r.valid_until), st = Date.parse(r.server_time);
+        mem.ident.clock_last = Math.max(mem.ident.clock_last, st);
+        if (r.unchanged && old) { old.valid_until = vu; await set('pack:' + id, old); }
+        else { mem.packs[id] = { version: r.version, valid_until: vu, saved: st, body: r.body }; await set('pack:' + id, mem.packs[id]); }
+      }
+      for (const id of Object.keys(mem.packs)) if (!levelIds.includes(id)) { delete mem.packs[id]; await del('pack:' + id); }
+      mem.ident.stamp++; await set('ident', mem.ident); mem.sig = '';
+      // 4) صور الدروس
+      const paths = []; Object.values(mem.packs).forEach(p => (p.body.lessons || []).forEach(l => l.image_path && paths.push(l.image_path)));
+      const have = new Set((await allKeys()).filter(k => String(k).startsWith('img:')).map(k => k.slice(4)));
+      const need = paths.filter(p => !have.has(p)); let done = 0;
+      const work = async () => { for (let p; (p = need.shift());) {
+        try {
+          const { data } = await _sb.storage.from('lesson-images').createSignedUrl(p, 600);
+          if (data) { const blob = await (await fetch(data.signedUrl)).blob(); await set('img:' + p, blob); }
+        } catch (e) { if (isNet(e)) return; }
+        setStat(`تحميل الصور (${++done})…`); } };
+      await Promise.all([work(), work(), work()]);
+      setStat('✔ جاهز للعمل بلا إنترنت');
+      return true;
+    } catch (e) {
+      console.warn('sync', e);
+      setStat(isNet(e) ? 'تعذّر التحديث الآن (لا اتصال)' : 'تعذّر التحديث: ' + (e.message || e));
+    } finally { syncing = false; }
+  }
+
+  /* ---------- واجهة عامة ---------- */
+  async function start() {
+    await ready();
+    forced = navigator.onLine ? !(await ping()) : false;
+    bar();
+    addEventListener('offline', bar);
+    addEventListener('online', async () => { forced = !(await ping()); bar(); if (!isOffline()) sync(); });
+    document.addEventListener('visibilitychange', touchClock); setInterval(touchClock, 60000);
+    touchClock();
+  }
+  async function remember(user, profile) { await ready(); if (!mem.ident || mem.ident.uid !== user.id) { mem.ident = null; mem.packs = {}; mem.sig = ''; } }
+  const identUser = () => (mem.ident ? { id: mem.ident.uid, email: mem.ident.email } : null);
+  async function wipe() {
+    mem.ident = null; mem.packs = {}; mem.sig = ''; mem.T = {};
+    for (const k of await allKeys()) await del(k);
+  }
+  async function img(path) { return get('img:' + path); }
+  function packsInfo() {
+    return Object.entries(mem.packs).map(([id, p]) => ({ id, name: ((p.body.levels || []).find(l => l.id === id) || {}).name || '', until: p.valid_until, ok: packOk(id) }));
+  }
+
+  return { start, ready, sync, wipe, remember, identUser, ident: () => mem.ident, img, bar, packsInfo, levelOk, clockOk, hasPacks,
+    isOffline, isNet, setForced: v => { forced = v; bar(); }, status: () => stat, execLocal, rpcLocal, race,
+    get forced() { return forced; } };
+})();
+
+/* ---------- غلاف يحلّ محل عميل Supabase ---------- */
+function QB(table) {
+  const ops = []; let memo;
+  const isWrite = () => ops.some(([k]) => ['insert', 'update', 'delete', 'upsert'].includes(k));
+  const run = async () => {
+    await OFF.ready();
+    if (OFF.isOffline()) return isWrite() ? { data: null, error: { message: 'هذه العملية تحتاج اتصالاً بالإنترنت' } } : OFF.execLocal(table, ops);
+    let r;
+    try {
+      let b = _sb.from(table); for (const [k, a] of ops) b = b[k](...a);
+      r = isWrite() ? await b : await OFF.race(Promise.resolve(b), 9000);
+    } catch (e) { r = { data: null, error: e }; }
+    if (r.error && OFF.isNet(r.error) && !isWrite() && OFF.hasPacks()) { OFF.setForced(true); return OFF.execLocal(table, ops); }
+    return r;
+  };
+  const p = new Proxy({}, { get(_, k) {
+    if (k === 'then') return (res, rej) => (memo = memo || run()).then(res, rej);
+    return (...a) => { ops.push([k, a]); return p; };
+  } });
+  return p;
+}
+function RPC(name, args) {
+  return { then: (res, rej) => (async () => {
+    await OFF.ready();
+    const local = ['get_quiz', 'submit_quiz', 'get_exam', 'submit_exam', 'get_contest', 'submit_contest'].includes(name);
+    if (OFF.isOffline()) return local ? OFF.rpcLocal(name, args || {}) : { data: null, error: { message: 'هذه العملية تحتاج اتصالاً بالإنترنت' } };
+    let r;
+    try { r = await OFF.race(Promise.resolve(_sb.rpc(name, args)), 12000); } catch (e) { r = { data: null, error: e }; }
+    if (r.error && OFF.isNet(r.error) && local && OFF.hasPacks()) { OFF.setForced(true); return OFF.rpcLocal(name, args || {}); }
+    return r;
+  })().then(res, rej) };
+}
+const sb = new Proxy({ from: QB, rpc: RPC }, { get: (t, k) => (k in t ? t[k] : _sb[k]) });
+
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
 const S = { user: null, profile: null, settings: {}, recovery: false, after: null };
@@ -71,21 +392,36 @@ const extOf = blob => blob.type === 'image/webp' ? 'webp' : blob.type === 'image
 
 // صورة خاصة عبر رابط مؤقت → blob محلي
 async function privateImage(bucket, path, seconds = 120) {
-  const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, seconds);
-  if (error) throw error;
-  const blob = await (await fetch(data.signedUrl)).blob();
-  return URL.createObjectURL(blob);
+  const cached = async () => { const b = bucket === 'lesson-images' ? await OFF.img(path) : null; return b ? URL.createObjectURL(b) : null; };
+  if (OFF.isOffline()) { const u = await cached(); if (u) return u; throw new Error('الصورة غير محمّلة'); }
+  try {
+    const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, seconds);
+    if (error) throw error;
+    const blob = await (await fetch(data.signedUrl)).blob();
+    return URL.createObjectURL(blob);
+  } catch (e) { const u = await cached(); if (u) return u; throw e; }
 }
 
 /* ---------- الجلسة والإعدادات ---------- */
 async function loadSession() {
-  const { data: { session } } = await sb.auth.getSession();
-  S.user = session?.user || null;
-  S.profile = null;
-  if (S.user) {
-    const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).single();
-    S.profile = data;
+  S.user = null; S.profile = null; S.offlineUser = false;
+  await OFF.ready();
+  if (!OFF.isOffline()) {
+    try {
+      const { data: { session } } = await _sb.auth.getSession();
+      S.user = session?.user || null;
+      if (S.user) {
+        const r = await _sb.from('profiles').select('*').eq('id', S.user.id).single();
+        if (r.error && OFF.isNet(r.error)) throw r.error;
+        S.profile = r.data;
+      }
+      if (S.user || !OFF.ident()) return;
+      // لا جلسة والجهاز متصل: لعلها جلسة منتهية فعلاً، فلا نستعمل الهوية المحلية
+      return;
+    } catch (e) { if (!OFF.isNet(e)) throw e; OFF.setForced(true); S.user = null; S.profile = null; }
   }
+  const u = OFF.identUser();
+  if (u && OFF.ident().profile) { S.user = u; S.profile = OFF.ident().profile; S.offlineUser = true; }
 }
 async function loadSettings() {
   const { data } = await sb.from('settings').select('*');
@@ -99,7 +435,7 @@ function renderNav() {
   } else h += '<a href="#/login">دخول</a>';
   $nav.innerHTML = h;
   $('#logout')?.addEventListener('click', async () => {
-    await sb.auth.signOut();
+    try { await OFF.wipe(); await sb.auth.signOut(); } catch (e) {}
     S.user = null; S.profile = null; renderNav(); go('#/');
   });
 }
@@ -237,6 +573,7 @@ async function pageLevel(id) {
     }
     $app.innerHTML = `${crumbs}<h1>${esc(level.name)}</h1>
       ${sub ? `<div class="notice n-ok">اشتراكك ساري حتى <b>${fmtDate(sub.ends_at)}</b></div>` : (freeActive() && !isAdmin()) ? `<div class="notice n-ok">🎁 الوضع المجاني: كل المحتوى مفتوح لك حتى <b>${new Date(S.settings.free_end).toLocaleString('ar-u-nu-latn')}</b></div>` : '<div class="notice n-info">عرض المدير</div>'}
+      ${(OFF.isOffline() && !OFF.levelOk(id)) ? '<div class="notice n-bad">⚠ انتهت صلاحية التحميل بلا إنترنت (30 يوماً بلا اتصال، أو انتهى الاشتراك، أو ساعة الهاتف غير صحيحة). اتصل بالإنترنت مرة واحدة لتجديدها.</div>' : ''}
       <h2>المواد</h2>
       ${subjects.length
         ? `<div class="grid">${subjects.map(s => `<a class="card tile" href="#/subject/${s.id}"><span class="ico">${subjIcon(s.name)}</span>${esc(s.name)}</a>`).join('')}</div>`
@@ -728,6 +1065,10 @@ async function pageMe() {
   $app.innerHTML = `
     <h1>حسابي</h1>
     <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
+    <h2>📴 العمل بلا إنترنت</h2>
+    <div class="card" id="offcard"><div id="offstat" class="muted">${esc(OFF.status() || '')}</div>
+      <div id="offlist" style="margin:8px 0">${OFF.packsInfo().map(p => `<div>${p.ok ? '✔' : '⚠'} ${esc(p.name || 'مستوى')} — ${p.ok ? 'جاهز حتى ' + fmtDate(new Date(p.until).toISOString()) : 'يحتاج اتصالاً لتجديد الصلاحية'}</div>`).join('') || '<div class="muted">لم يُحمَّل شيء بعد. اتصل بالإنترنت وسيُحمَّل المحتوى تلقائياً.</div>'}</div>
+      <button class="btn-line btn-block" id="offsync" ${OFF.isOffline() ? 'disabled' : ''}>🔄 تحديث المحتوى الآن</button></div>
     <h2>اشتراكاتي</h2>
     ${subs.length ? `<div class="list">${subs.map(s => {
       const on = new Date(s.ends_at).getTime() > now;
@@ -741,6 +1082,7 @@ async function pageMe() {
     <h2>آخر نتائجي</h2>
     ${rs.length ? `<div class="list">${rs.map(r => `<div class="row"><span class="grow">${esc(r.title)}<br><small class="muted">${fmtDate(r.created_at)}</small></span>
       <span class="badge b-green">${r.score_pct}% · ${levelLabel(r.score_pct)[0]}</span></div>`).join('')}</div>` : '<div class="muted">—</div>'}`;
+  $('#offsync')?.addEventListener('click', async () => { $('#offsync').disabled = true; await OFF.sync(); route(); });
 }
 
 /* ---------- الدخول والتسجيل ---------- */
@@ -752,7 +1094,7 @@ function normPhone(v) {
   return d;
 }
 const phoneEmail = d => `u${d}@${PHONE_DOMAIN}`;
-const authErr = m => /Invalid login/i.test(m) ? 'رقم الهاتف أو كلمة المرور غير صحيحة'
+const authErr = m => /fetch|network/i.test(m) ? 'تحتاج إنترنت لتسجيل الدخول أول مرة' : /Invalid login/i.test(m) ? 'رقم الهاتف أو كلمة المرور غير صحيحة'
   : /already registered/i.test(m) ? 'رقم الهاتف مسجّل من قبل، سجّل الدخول'
   : /at least 6/i.test(m) ? 'كلمة المرور قصيرة (6 أحرف على الأقل)'
   : /not confirmed/i.test(m) ? 'الحساب غير مفعّل، تواصل مع المدير'
@@ -848,9 +1190,11 @@ sb.auth.onAuthStateChange(ev => {
 });
 (async function init() {
   try {
+    await OFF.start();
     await Promise.all([loadSession(), loadSettings()]);
     renderNav();
     await route();
+    if (S.user && !S.offlineUser && !OFF.isOffline()) setTimeout(() => OFF.sync().then(() => { if (/^#\/me/.test(location.hash)) route(); }), 1500);
   } catch (e) {
     $app.innerHTML = `<div class="notice n-bad">تعذّر الاتصال بالخادم. تأكد من ملف config.js ومن اتصال الإنترنت.<br><small>${esc(e.message || e)}</small></div>`;
   }

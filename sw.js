@@ -1,24 +1,36 @@
-// خدمة بسيطة: تخزّن ملفات التطبيق نفسها فقط (لا الدروس ولا الصور) ليفتح التطبيق بسرعة.
-// المحتوى المدفوع لا يُخزَّن أبداً في الجهاز.
-const CACHE = 'mulakhasati-v17';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'admin.js', 'config.js', 'icon.svg'];
+// خدمة بسيطة: تخزّن ملفات التطبيق نفسها + مكتبة Supabase ليفتح التطبيق بلا إنترنت.
+// الدروس تُحفظ في قاعدة بيانات الجهاز (IndexedDB) من داخل التطبيق، لا هنا.
+const CACHE = 'mulakhasati-v18';
+const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'admin.js', 'config.js', 'icon.svg', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(async c => {
+    await c.addAll(SHELL);
+    try { await c.add(new Request(LIB, { mode: 'cors' })); } catch (err) {}   // المكتبة ضرورية للتشغيل بلا إنترنت
+    try { await c.add(new Request('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap')); } catch (err) {}
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+
+function netFirst(req, ms) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  return fetch(req, { signal: ctl.signal }).then(res => {
+    clearTimeout(t);
+    if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
+    return res;
+  }).catch(() => { clearTimeout(t); return caches.match(req, { ignoreSearch: false }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())); });
+}
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return; // لا نتدخل في طلبات Supabase
-  e.respondWith(
-    fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-      return res;
-    }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))
-  );
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  if (u.origin === location.origin) return e.respondWith(netFirst(req, 4000));            // ملفات التطبيق
+  if (u.hostname === 'cdn.jsdelivr.net' || u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com')
+    return e.respondWith(netFirst(req, 6000));                                             // المكتبة والخط
+  // طلبات Supabase لا نتدخل فيها
 });
