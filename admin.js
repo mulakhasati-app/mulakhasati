@@ -162,7 +162,7 @@ const ENT = {
     fields: [{ k: 'name', l: 'اسم المادة', t: 'text' }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
   plans: { table: 'plans', single: 'اشتراك', parent: 'level_id', label: r => `${r.name} — ${money(r.price)} / ${durLabel(r.duration_days)}`,
     fields: [{ k: 'name', l: 'اسم الاشتراك (مثال: اشتراك شهري)', t: 'text' }, { k: 'price', l: 'السعر', t: 'number' }, { k: 'duration_days', l: 'المدة بالأيام (30 = شهر، 270 = سنة دراسية)', t: 'number' }] },
-  fields: { table: 'fields', single: 'مجال', parent: 'subject_id', label: r => (r.kind === 'solved' ? '✍️ ' : '') + r.name,
+  fields: { table: 'fields', single: 'مجال', parent: 'subject_id', label: r => (r.kind === 'solved' ? '✍️ ' : r.kind === 'models' ? '📑 ' : '') + r.name,
     fields: [{ k: 'name', l: 'اسم المجال (مثال: القرآن الكريم وتفسيره)', t: 'text' }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
   exams: { table: 'exams', single: 'اختبار', parent: 'subject_id', label: r => (r.kind === 'solved' ? '✍️ ' : '') + r.title,
     fields: [{ k: 'title', l: 'عنوان الاختبار (مثال: اختبار الفصل الأول)', t: 'text' }, { k: 'description', l: 'وصف قصير (اختياري)', t: 'text', opt: true }, { k: 'sort', l: 'الترتيب', t: 'number' }] },
@@ -221,6 +221,7 @@ async function admContent(box) {
     html += entSection('fields', `مجالات «${esc(A.subject.name)}»`, fds, true);
     html += `<button class="btn-light btn-block" data-act="packimp" style="margin-top:8px">📦 استيراد مجال كامل (دروس + أسئلة) بلصق واحد</button>`;
     html += `<button class="btn-light btn-block" data-act="packsolved" style="margin-top:8px">✍️ استيراد مجال تمارين محلولة بلصق واحد</button>`;
+    html += `<button class="btn-light btn-block" data-act="packmodels" style="margin-top:8px">📑 استيراد نماذج امتحانات محلولة بلصق واحد</button>`;
     html += entSection('exams', `اختبارات «${esc(A.subject.name)}»`, exs, true);
     html += `<button class="btn-light btn-block" data-act="examimp" style="margin-top:8px">📦 استيراد اختبار كامل بلصق واحد</button>`;
     html += `<button class="btn-light btn-block" data-act="examsolved" style="margin-top:8px">✍️ استيراد اختبار تمارين محلولة بلصق واحد</button>`;
@@ -245,6 +246,7 @@ async function admContentClick(e, box) {
   }
   if (act === 'packimp') return importPack(box);
   if (act === 'packsolved') return importPack(box, 'solved');
+  if (act === 'packmodels') return importPack(box, 'models');
   if (act === 'examsolved') return importExam(box, 'solved');
   if (act === 'examimp') return importExam(box);
   if (act === 'contestimp') return importContest(box);
@@ -391,7 +393,7 @@ async function importExam(box, preset) {
 async function importPack(box, preset) {
   const m = openModal(`<h2 style="margin-top:0">استيراد مجال كامل</h2>
     <div class="small muted">الصق النص الكامل الذي أرسلته لك. سيُنشأ المجال بدروسه وأسئلته دفعة واحدة داخل المادة «${esc(ADM.subject.name)}».</div>
-<select id="kind_sel" style="margin:8px 0"><option value="lessons">القسم: المجالات (دروس وملخصات)</option><option value="solved">القسم: تمارين محلولة</option></select>
+<select id="kind_sel" style="margin:8px 0"><option value="lessons">القسم: المجالات (دروس وملخصات)</option><option value="solved">القسم: تمارين محلولة</option><option value="models">القسم: نماذج امتحانات محلولة</option></select>
     <textarea id="pk_t" style="min-height:220px;margin-top:8px" placeholder="@@ المجال: اسم المجال&#10;=== الدرس: عنوان&#10;الملخص...&#10;--- الأسئلة&#10;1. السؤال؟&#10;أ) ...&#10;الإجابة: أ"></textarea>
     <div id="pk_info" class="small muted" style="margin:6px 0"></div>
     <button class="btn-block" id="pk_go">إنشاء المجال</button>`);

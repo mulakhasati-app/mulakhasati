@@ -467,7 +467,7 @@ document.addEventListener('keyup', e => {
 
 /* ---------- المسارات ---------- */
 const routes = {
-  '': pageWelcome, stage: pageStage, level: pageLevel, subject: pageSubject, fields: pageFields, field: pageField, exams: pageExams, exam: pageExam, solved: pageSolved, solvedexams: pageSolvedExams, contest: pageContest,
+  '': pageWelcome, stage: pageStage, level: pageLevel, subject: pageSubject, fields: pageFields, field: pageField, exams: pageExams, exam: pageExam, solved: pageSolved, models: pageModels, solvedexams: pageSolvedExams, contest: pageContest,
   lesson: pageLesson, quiz: pageQuiz, me: pageMe, login: pageAuth,
   admin: (...a) => window.pageAdmin(...a)
 };
@@ -571,6 +571,14 @@ async function pageLevel(id) {
       (await q(sb.from('contest_results').select('contest_id,score_pct').eq('user_id', S.user.id).in('contest_id', contests.map(c => c.id))))
         .forEach(r => { cbest[r.contest_id] = Math.max(cbest[r.contest_id] ?? 0, r.score_pct); });
     }
+    let modelSubs = new Set();
+    if (subjects.length) {
+      try {
+        (await q(sb.from('fields').select('id,subject_id,hidden').eq('kind', 'models').in('subject_id', subjects.map(s => s.id))))
+          .filter(f => !f.hidden).forEach(f => modelSubs.add(f.subject_id));
+      } catch (e) {}
+    }
+    const modelList = subjects.filter(s => modelSubs.has(s.id));
     $app.innerHTML = `${crumbs}<h1>${esc(level.name)}</h1>
       ${sub ? `<div class="notice n-ok">اشتراكك ساري حتى <b>${fmtDate(sub.ends_at)}</b></div>` : (freeActive() && !isAdmin()) ? `<div class="notice n-ok">🎁 الوضع المجاني: كل المحتوى مفتوح لك حتى <b>${new Date(S.settings.free_end).toLocaleString('ar-u-nu-latn')}</b></div>` : '<div class="notice n-info">عرض المدير</div>'}
       ${(OFF.isOffline() && !OFF.levelOk(id)) ? '<div class="notice n-bad">⚠ انتهت صلاحية التحميل بلا إنترنت (30 يوماً بلا اتصال، أو انتهى الاشتراك، أو ساعة الهاتف غير صحيحة). اتصل بالإنترنت مرة واحدة لتجديدها.</div>' : ''}
@@ -578,7 +586,11 @@ async function pageLevel(id) {
       ${subjects.length
         ? `<div class="grid">${subjects.map(s => `<a class="card tile" href="#/subject/${s.id}"><span class="ico">${subjIcon(s.name)}</span>${esc(s.name)}</a>`).join('')}</div>`
         : '<div class="notice n-info">لا توجد مواد بعد.</div>'}
-      ${contests.length ? `<h2>🏆 الامتحانات</h2><div class="list">${contests.map(c => `
+      <h2>📑 نماذج امتحانات محلولة</h2>
+      ${modelList.length
+        ? `<div class="grid">${modelList.map(s => `<a class="card tile" href="#/models/${s.id}"><span class="ico">${subjIcon(s.name)}</span>${esc(s.name)}</a>`).join('')}</div>`
+        : '<div class="notice n-info">ستُضاف نماذج الامتحانات المحلولة قريباً.</div>'}
+      ${contests.length ? `<h2>🏆 امتحانات تجريبية منقّطة على طريقة اللجنة الوطنية للمسابقات</h2><div class="list">${contests.map(c => `
         <a class="row" href="#/contest/${c.id}"><span class="num">⏱</span>
         <span class="grow">${esc(c.title)}<br><small class="muted">${c.duration_min} دقيقة${c.num_questions ? ' · ' + c.num_questions + ' سؤالاً' : ''}${c.description ? ' · ' + esc(c.description) : ''}</small></span>
         ${cbest[c.id] != null ? `<span class="badge b-green">${cbest[c.id]}%</span>` : ''}</a>`).join('')}</div>` : ''}`;
@@ -692,7 +704,8 @@ async function pageSubject(id) {
 }
 
 async function pageFields(id, kind = 'lessons') {
-  const solved = kind === 'solved';
+  const solved = kind !== 'lessons';
+  const kindLabel = kind === 'models' ? 'نماذج امتحانات محلولة' : kind === 'solved' ? 'تمارين محلولة' : 'المجالات';
   const sj = await q(sb.from('subjects').select('*, levels(id,name)').eq('id', id).single());
   const [fields, loose] = await Promise.all([
     q(sb.from('fields').select('id,name,hidden,sort').eq('subject_id', id).eq('kind', kind).order('sort').order('name')),
@@ -707,16 +720,17 @@ async function pageFields(id, kind = 'lessons') {
     ls.filter(l => !l.hidden).forEach(l => { counts[l.field_id] = (counts[l.field_id] || 0) + 1; });
   }
   $app.innerHTML = `
-    <div class="crumbs"><a href="#/">الرئيسية</a> › <a href="#/level/${sj.levels.id}">${esc(sj.levels.name)}</a> › <a href="#/subject/${sj.id}">${esc(sj.name)}</a> › ${solved ? 'تمارين محلولة' : 'المجالات'}</div>
+    <div class="crumbs"><a href="#/">الرئيسية</a> › <a href="#/level/${sj.levels.id}">${esc(sj.levels.name)}</a> › <a href="#/subject/${sj.id}">${esc(sj.name)}</a> › ${kindLabel}</div>
     <h1>${subjIcon(sj.name)} ${esc(sj.name)}</h1>
-    ${vf.length ? `<h2>اختر المجال</h2><div class="list">${vf.map(f => `
+    ${vf.length ? `<h2>${kind === 'models' ? 'اختر النموذج' : 'اختر المجال'}</h2><div class="list">${vf.map(f => `
       <a class="row" href="#/field/${f.id}"><span class="num">${fieldIcon}</span><span class="grow">${esc(f.name)}</span>
       <span class="badge b-gray">${lessonCount(counts[f.id] || 0)}</span></a>`).join('')}</div>` : ''}
     ${vl.length ? `<h2>دروس أخرى</h2>${lessonRows(vl, {})}` : ''}
     ${!vf.length && !vl.length ? '<div class="notice n-info">لا توجد مجالات في هذه المادة بعد.</div>' : ''}
-    ${solved ? `<a class="btn btn-block" style="margin-top:14px" href="#/solvedexams/${sj.id}">📝 اختبارات التمارين المحلولة</a>` : ''}`;
+    ${kind === 'solved' ? `<a class="btn btn-block" style="margin-top:14px" href="#/solvedexams/${sj.id}">📝 اختبارات التمارين المحلولة</a>` : ''}`;
 }
 function pageSolved(id) { return pageFields(id, 'solved'); }
+function pageModels(id) { return pageFields(id, 'models'); }
 
 function lessonCount(n) {
   return n === 0 ? 'لا دروس' : n === 1 ? 'درس واحد' : n === 2 ? 'درسان' : n <= 10 ? n + ' دروس' : n + ' درساً';
@@ -738,10 +752,10 @@ async function pageField(id) {
   }
   const sj = fd.subjects;
   $app.innerHTML = `
-    <div class="crumbs"><a href="#/">الرئيسية</a> › <a href="#/level/${sj.levels.id}">${esc(sj.levels.name)}</a> › <a href="#/subject/${sj.id}">${esc(sj.name)}</a> › <a href="#/${fd.kind === 'solved' ? 'solved' : 'fields'}/${sj.id}">${fd.kind === 'solved' ? 'تمارين محلولة' : 'المجالات'}</a> › ${esc(fd.name)}</div>
+    <div class="crumbs"><a href="#/">الرئيسية</a> › <a href="#/level/${sj.levels.id}">${esc(sj.levels.name)}</a> › <a href="#/subject/${sj.id}">${esc(sj.name)}</a> › <a href="#/${fd.kind === 'solved' ? 'solved' : fd.kind === 'models' ? 'models' : 'fields'}/${sj.id}">${fd.kind === 'solved' ? 'تمارين محلولة' : fd.kind === 'models' ? 'نماذج امتحانات محلولة' : 'المجالات'}</a> › ${esc(fd.name)}</div>
     <h1>${fieldIcon} ${esc(fd.name)}</h1>
     ${lessons.length ? lessonRows(lessons, best) : '<div class="notice n-info">لا توجد دروس في هذا المجال بعد.</div>'}
-    <a class="btn btn-line btn-block" style="margin-top:14px" href="#/${fd.kind === 'solved' ? 'solved' : 'fields'}/${sj.id}">الرجوع</a>`;
+    <a class="btn btn-line btn-block" style="margin-top:14px" href="#/${fd.kind === 'solved' ? 'solved' : fd.kind === 'models' ? 'models' : 'fields'}/${sj.id}">الرجوع</a>`;
 }
 
 /* ---------- رسومات هندسية مدمجة: سطر [[شكل: المفتاح | تعليق اختياري]] داخل الملخص ---------- */
@@ -878,7 +892,7 @@ function fmtSummary(t) {
 }
 
 async function pageLesson(id) {
-  const ls = await q(sb.from('lessons').select('*, subjects(id,name,level_id), fields(id,name)').eq('id', id).single());
+  const ls = await q(sb.from('lessons').select('*, subjects(id,name,level_id), fields(id,name,kind)').eq('id', id).single());
   const backHref = ls.fields ? `#/field/${ls.fields.id}` : `#/fields/${ls.subjects.id}`;
   let img = '';
   if (ls.image_path) {
@@ -890,7 +904,7 @@ async function pageLesson(id) {
     <h1>${esc(ls.title)}</h1>
     ${img}
     <div class="summary">${fmtSummary(ls.summary)}</div>
-    <a class="btn btn-block" style="margin-top:16px" href="#/quiz/${ls.id}">📝 اختبر نفسك</a>
+    ${ls.fields && ls.fields.kind === 'models' ? '' : `<a class="btn btn-block" style="margin-top:16px" href="#/quiz/${ls.id}">📝 اختبر نفسك</a>`}
     <a class="btn btn-line btn-block" style="margin-top:10px" href="${backHref}">الرجوع إلى الدروس</a>`;
 }
 
