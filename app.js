@@ -837,7 +837,7 @@ function rich(t) {
     .replace(/\{([^{}\/]+)\/([^{}\/]+)\}/g, (m, a, b) => `<span dir="auto" style="display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px;font-size:.92em;line-height:1.25"><span style="border-bottom:1.5px solid currentColor;padding:0 4px">${a.trim()}</span><span style="padding:0 4px">${b.trim()}</span></span>`)
     .replace(/\^([0-9a-zA-Z]+)/g, '<sup>$1</sup>')
     /* أرقام لاتينية مفصولة بمسافات (12 000) تبقى بترتيبها الصحيح داخل النص العربي */
-    .split(/(<[^>]+>)/).map(x => x.startsWith('<') ? x : x.replace(/[\d(][\d\s.()+\-−×÷=<>%\u00a0]*[\d)%]/g, m => `<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${m.replace(/\s+/g, ' ')}</span>`)).join('');
+    .split(/(<[^>]+>)/).map(x => x.startsWith('<') ? x : x.replace(/[\d(][\d\s.,()+\-−×÷=<>%\u00a0]*[\d)%]/g, m => `<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${m.replace(/\s+/g, ' ')}</span>`)).join('');
 }
 /* نص سؤال: يسمح بسطر رسم [[شكل: key | تعليق]] في بدايته أو نهايته */
 function richQ(t) {
@@ -881,8 +881,8 @@ function fmtSummary(t) {
     if (/^[-•*]\s/.test(l)) { if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${rich(l.slice(2))}</li>`; continue; }
     if (inUl) { out += '</ul>'; inUl = false; }
     if (!l) continue;
-    const fm = l.match(/^\[\[\s*قاعدة\s*[:：]\s*(.+?)\s*\|\s*(.+?)\s*\]\]$/);
-    if (fm) { out += `<div class="fcard"><div class="fc-tag">أتذكّر ⬅</div><div class="fc-title">${rich(fm[1])}</div>${fm[2].split(';').map(x => x.trim()).filter(Boolean).map(fcLine).join('')}</div>`; continue; }
+    const fm = l.match(/^\[\[\s*(قاعدة|حل)\s*[:：]\s*(.+?)\s*\|\s*(.+?)\s*\]\]$/);
+    if (fm) { out += `<div class="fcard"><div class="fc-tag">${fm[1] === 'حل' ? 'الحل ✍' : 'أتذكّر ⬅'}</div><div class="fc-title">${rich(fm[2])}</div>${fm[3].split(';').map(x => x.trim()).filter(Boolean).map(fcLine).join('')}</div>`; continue; }
     const gm = l.match(/^\[\[\s*(?:شكل|رسم|خريطة)\s*[:：]\s*([a-z_]+)\s*(?:\|\s*(.*?))?\s*\]\]$/i);
     if (gm) { out += GEO(gm[1].toLowerCase(), gm[2] || ''); continue; }
     out += l.startsWith('# ') ? `<h3>${rich(l.slice(2))}</h3>` : `<p>${rich(l)}</p>`;
