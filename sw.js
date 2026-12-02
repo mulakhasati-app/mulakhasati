@@ -1,20 +1,32 @@
 // خدمة بسيطة: تخزّن ملفات التطبيق نفسها + مكتبة Supabase ليفتح التطبيق بلا إنترنت.
 // الدروس تُحفظ في قاعدة بيانات الجهاز (IndexedDB) من داخل التطبيق، لا هنا.
-const CACHE = 'mulakhasati-v20';
+const CACHE = 'mulakhasati-v21';
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'admin.js', 'config.js', 'icon.svg', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
-    await c.addAll(SHELL);
+    // كل ملف على حدة: فشل ملف واحد لا يُفشل التثبيت كله
+    await Promise.all(SHELL.map(u => c.add(u).catch(() => {})));
     try { await c.add(new Request(LIB, { mode: 'cors' })); } catch (err) {}   // المكتبة ضرورية للتشغيل بلا إنترنت
     try { await c.add(new Request('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap')); } catch (err) {}
   }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    // قبل حذف الإصدارات القديمة: انسخ منها كل ما ليس في الإصدار الجديد (المكتبة، الخطوط، الملفات التي فشل تحميلها)
+    const keys = await caches.keys(), cur = await caches.open(CACHE);
+    for (const k of keys.filter(k => k !== CACHE)) {
+      try {
+        const old = await caches.open(k);
+        for (const req of await old.keys()) {
+          if (!(await cur.match(req))) { const r = await old.match(req); if (r) await cur.put(req, r); }
+        }
+      } catch (err) {}
+    }
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 function netFirst(req, ms) {
