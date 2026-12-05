@@ -1,6 +1,6 @@
 // خدمة بسيطة: تخزّن ملفات التطبيق نفسها + مكتبة Supabase ليفتح التطبيق بلا إنترنت.
 // الدروس تُحفظ في قاعدة بيانات الجهاز (IndexedDB) من داخل التطبيق، لا هنا.
-const CACHE = 'mulakhasati-v23';
+const CACHE = 'mulakhasati-v26';
 const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'admin.js', 'config.js', 'icon.svg', 'manifest.webmanifest', 'icon-192.png'];
 
