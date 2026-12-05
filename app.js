@@ -18,7 +18,7 @@ const OFF = (() => {
   const REL = { stages: ['stages', 'stage_id'], levels: ['levels', 'level_id'], subjects: ['subjects', 'subject_id'],
     fields: ['fields', 'field_id'], lessons: ['lessons', 'lesson_id'], exams: ['exams', 'exam_id'] };
   const mem = { ident: null, packs: {}, loaded: false, sig: '', T: {}, saveT: 0 };
-  let forced = false, syncing = false, stat = '', dbp = null, lastSync = 0;
+  let forced = false, syncing = false, stat = '', dbp = null, lastSync = 0, changed = false;
 
   /* ---------- تخزين IndexedDB ---------- */
   const open = () => dbp || (dbp = new Promise((res, rej) => {
@@ -59,6 +59,7 @@ const OFF = (() => {
     } catch (e) { console.warn(e); }
   }
   const hasPacks = () => Object.keys(mem.packs).length > 0 && !!mem.ident;
+  const localOk = () => hasPacks() && typeof S !== 'undefined' && !!S.user && !S.offlineUser && S.profile?.role !== 'admin' && Object.keys(mem.packs).some(packOk);
 
   /* ---------- ساعة الجهاز والصلاحية ---------- */
   const clockOk = () => Date.now() >= ((mem.ident && mem.ident.clock_last) || 0) - 5 * 60000;
@@ -243,7 +244,7 @@ const OFF = (() => {
         const vu = Date.parse(r.valid_until), st = Date.parse(r.server_time);
         mem.ident.clock_last = Math.max(mem.ident.clock_last, st);
         if (r.unchanged && old) { old.valid_until = vu; await set('pack:' + id, old); }
-        else { mem.packs[id] = { version: r.version, valid_until: vu, saved: st, body: r.body }; await set('pack:' + id, mem.packs[id]); }
+        else { mem.packs[id] = { version: r.version, valid_until: vu, saved: st, body: r.body }; await set('pack:' + id, mem.packs[id]); changed = true; }
       }
       for (const id of Object.keys(mem.packs)) if (!levelIds.includes(id)) { delete mem.packs[id]; await del('pack:' + id); }
       mem.ident.stamp++; await set('ident', mem.ident); mem.sig = '';
@@ -279,7 +280,7 @@ const OFF = (() => {
       if (document.hidden || syncing || Date.now() - lastSync < 5 * 60000) return;
       if (!navigator.onLine || !S.user || S.offlineUser) return;
       if (forced && !(await ping())) return;
-      forced = false; sync();
+      forced = false; sync().then(refreshIfChanged);
     };
     document.addEventListener('visibilitychange', auto); setInterval(auto, 30 * 60000);
     touchClock();
@@ -295,18 +296,28 @@ const OFF = (() => {
     return Object.entries(mem.packs).map(([id, p]) => ({ id, name: ((p.body.levels || []).find(l => l.id === id) || {}).name || '', until: p.valid_until, ok: packOk(id) }));
   }
 
-  return { start, ready, sync, wipe, remember, identUser, ident: () => mem.ident, img, bar, packsInfo, levelOk, clockOk, hasPacks,
+  const takeChanged = () => { const c = changed; changed = false; return c; };
+  return { start, ready, sync, wipe, takeChanged, localOk, remember, identUser, ident: () => mem.ident, img, bar, packsInfo, levelOk, clockOk, hasPacks,
     isOffline, isNet, setForced: v => { forced = v; bar(); }, status: () => stat, execLocal, rpcLocal, race,
     get forced() { return forced; } };
 })();
 
+/* بعد تنزيل محتوى جديد: نحدّث صفحات التصفح فقط (لا الدروس ولا الاختبارات حتى لا نقطع القراءة) */
+function refreshIfChanged() { if (OFF.takeChanged() && /^#\/(level|subject|fields|field|models|solved|exams)\//.test(location.hash)) route(); }
+
 /* ---------- غلاف يحلّ محل عميل Supabase ---------- */
+const LOCAL_FIRST = new Set(['subjects', 'fields', 'lessons', 'questions', 'exams', 'exam_questions', 'contests', 'contest_questions']);
 function QB(table) {
   const ops = []; let memo;
   const isWrite = () => ops.some(([k]) => ['insert', 'update', 'delete', 'upsert'].includes(k));
   const run = async () => {
     await OFF.ready();
     if (OFF.isOffline()) return isWrite() ? { data: null, error: { message: 'هذه العملية تحتاج اتصالاً بالإنترنت' } } : OFF.execLocal(table, ops);
+    // المحتوى المحمَّل أولاً: نقرأ من الجهاز إن وُجد المطلوب، وإلا نسأل الخادم
+    if (!isWrite() && LOCAL_FIRST.has(table) && OFF.localOk()) {
+      const l = OFF.execLocal(table, ops);
+      if (!l.error && (Array.isArray(l.data) ? l.data.length : l.data)) return l;
+    }
     let r;
     try {
       let b = _sb.from(table); for (const [k, a] of ops) b = b[k](...a);
@@ -1230,7 +1241,7 @@ sb.auth.onAuthStateChange(ev => {
     await Promise.all([loadSession(), loadSettings()]);
     renderNav();
     await route();
-    if (S.user && !S.offlineUser && !OFF.isOffline()) setTimeout(() => OFF.sync().then(() => { if (/^#\/me/.test(location.hash)) route(); }), 1500);
+    if (S.user && !S.offlineUser && !OFF.isOffline()) setTimeout(() => OFF.sync().then(() => { if (/^#\/me/.test(location.hash)) route(); else refreshIfChanged(); }), 1500);
   } catch (e) {
     $app.innerHTML = `<div class="notice n-bad">تعذّر الاتصال بالخادم. تأكد من ملف config.js ومن اتصال الإنترنت.<br><small>${esc(e.message || e)}</small></div>`;
   }
