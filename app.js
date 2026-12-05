@@ -18,7 +18,7 @@ const OFF = (() => {
   const REL = { stages: ['stages', 'stage_id'], levels: ['levels', 'level_id'], subjects: ['subjects', 'subject_id'],
     fields: ['fields', 'field_id'], lessons: ['lessons', 'lesson_id'], exams: ['exams', 'exam_id'] };
   const mem = { ident: null, packs: {}, loaded: false, sig: '', T: {}, saveT: 0 };
-  let forced = false, syncing = false, stat = '', dbp = null;
+  let forced = false, syncing = false, stat = '', dbp = null, lastSync = 0;
 
   /* ---------- تخزين IndexedDB ---------- */
   const open = () => dbp || (dbp = new Promise((res, rej) => {
@@ -212,7 +212,7 @@ const OFF = (() => {
   const okRes = async p => { const r = await p; if (r.error) throw r.error; return r.data; };
   async function sync() {
     if (syncing || isOffline() || !S.user || isAdmin()) return;
-    syncing = true; setStat('جارٍ تحديث المحتوى للعمل بلا إنترنت…');
+    syncing = true; lastSync = Date.now(); setStat('جارٍ تحديث المحتوى للعمل بلا إنترنت…');
     try {
       await ready();
       const uid = S.user.id;
@@ -274,6 +274,14 @@ const OFF = (() => {
     addEventListener('offline', bar);
     addEventListener('online', async () => { forced = !(await ping()); bar(); if (!isOffline()) sync(); });
     document.addEventListener('visibilitychange', touchClock); setInterval(touchClock, 60000);
+    // تحديث تلقائي: عند العودة إلى التطبيق وكل نصف ساعة أثناء فتحه (بحد أدنى 5 دقائق بين تحديثين)
+    const auto = async () => {
+      if (document.hidden || syncing || Date.now() - lastSync < 5 * 60000) return;
+      if (!navigator.onLine || !S.user || S.offlineUser) return;
+      if (forced && !(await ping())) return;
+      forced = false; sync();
+    };
+    document.addEventListener('visibilitychange', auto); setInterval(auto, 30 * 60000);
     touchClock();
   }
   async function remember(user, profile) { await ready(); if (!mem.ident || mem.ident.uid !== user.id) { mem.ident = null; mem.packs = {}; mem.sig = ''; } }
@@ -867,7 +875,8 @@ function fmtSummary(t) {
       b.map(r => '<tr>' + r.map(c => `<td>${cellHtml(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
     tbl = null;
   };
-  const endBox = () => { if (box) { out += `<div class="rule">${box.map(x => `<p>${rich(x)}</p>`).join('')}</div>`; box = null; } };
+  const lat = x => (!/[\u0600-\u06FF]/.test(x) && /[A-Za-zÀ-ÿ]/.test(x)) ? ' dir="ltr" style="text-align:left"' : '';
+  const endBox = () => { if (box) { out += `<div class="rule">${box.map(x => `<p${lat(x)}>${rich(x)}</p>`).join('')}</div>`; box = null; } };
   for (const raw of String(t || '').split(/\r?\n/)) {
     const l = raw.trim();
     if (l.startsWith('|')) {
@@ -878,14 +887,14 @@ function fmtSummary(t) {
     endTbl();
     if (/^>\s?/.test(l)) { if (inUl) { out += '</ul>'; inUl = false; } (box = box || []).push(l.replace(/^>\s?/, '')); continue; }
     endBox();
-    if (/^[-•*]\s/.test(l)) { if (!inUl) { out += '<ul>'; inUl = true; } out += `<li>${rich(l.slice(2))}</li>`; continue; }
+    if (/^[-•*]\s/.test(l)) { if (!inUl) { out += '<ul>'; inUl = true; } out += `<li${lat(l)}>${rich(l.slice(2))}</li>`; continue; }
     if (inUl) { out += '</ul>'; inUl = false; }
     if (!l) continue;
     const fm = l.match(/^\[\[\s*(قاعدة|حل)\s*[:：]\s*(.+?)\s*\|\s*(.+?)\s*\]\]$/);
     if (fm) { out += `<div class="fcard"><div class="fc-tag">${fm[1] === 'حل' ? 'الحل ✍' : 'أتذكّر ⬅'}</div><div class="fc-title">${rich(fm[2])}</div>${fm[3].split(';').map(x => x.trim()).filter(Boolean).map(fcLine).join('')}</div>`; continue; }
     const gm = l.match(/^\[\[\s*(?:شكل|رسم|خريطة)\s*[:：]\s*([a-z_]+)\s*(?:\|\s*(.*?))?\s*\]\]$/i);
     if (gm) { out += GEO(gm[1].toLowerCase(), gm[2] || ''); continue; }
-    out += l.startsWith('# ') ? `<h3>${rich(l.slice(2))}</h3>` : `<p>${rich(l)}</p>`;
+    out += l.startsWith('# ') ? `<h3${lat(l)}>${rich(l.slice(2))}</h3>` : `<p${lat(l)}>${rich(l)}</p>`;
   }
   endTbl(); endBox();
   return out + (inUl ? '</ul>' : '');
