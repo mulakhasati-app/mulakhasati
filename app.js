@@ -856,7 +856,7 @@ function rich(t) {
     .replace(/\{([^{}\/]+)\/([^{}\/]+)\}/g, (m, a, b) => `<span dir="auto" style="display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px;font-size:.92em;line-height:1.25"><span style="border-bottom:1.5px solid currentColor;padding:0 4px">${a.trim()}</span><span style="padding:0 4px">${b.trim()}</span></span>`)
     .replace(/\^([0-9a-zA-Z]+)/g, '<sup>$1</sup>')
     /* أرقام لاتينية مفصولة بمسافات (12 000) تبقى بترتيبها الصحيح داخل النص العربي */
-    .split(/(<[^>]+>)/).map(x => x.startsWith('<') ? x : x.replace(/[\d(][\d\s.,()+\-−×÷=<>%\u00a0]*[\d)%]/g, m => `<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${m.replace(/\s+/g, ' ')}</span>`)).join('');
+    .split(/(<[^>]+>|&#?\w+;)/).map(x => (x.startsWith('<') || x.startsWith('&')) ? x : x.replace(/[\d(][\d\s.,()+\-−×÷=<>%\u00a0]*[\d)%]/g, m => `<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">${m.replace(/\s+/g, ' ')}</span>`)).join('');
 }
 /* نص سؤال: يسمح بسطر رسم [[شكل: key | تعليق]] في بدايته أو نهايته */
 function richQ(t) {
