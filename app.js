@@ -296,8 +296,10 @@ const OFF = (() => {
     return Object.entries(mem.packs).map(([id, p]) => ({ id, name: ((p.body.levels || []).find(l => l.id === id) || {}).name || '', until: p.valid_until, ok: packOk(id) }));
   }
 
+  let soonT = null;
+  const soonSync = () => { clearTimeout(soonT); soonT = setTimeout(() => { if (navigator.onLine && !syncing) sync().then(() => { if (/^#\/me/.test(location.hash)) route(); }); }, 4000); };
   const takeChanged = () => { const c = changed; changed = false; return c; };
-  return { start, ready, sync, wipe, takeChanged, localOk, remember, identUser, ident: () => mem.ident, img, bar, packsInfo, levelOk, clockOk, hasPacks,
+  return { start, ready, sync, wipe, takeChanged, localOk, soonSync, remember, identUser, ident: () => mem.ident, img, bar, packsInfo, levelOk, clockOk, hasPacks,
     isOffline, isNet, setForced: v => { forced = v; bar(); }, status: () => stat, execLocal, rpcLocal, race,
     get forced() { return forced; } };
 })();
@@ -307,6 +309,7 @@ function refreshIfChanged() { if (OFF.takeChanged() && /^#\/(level|subject|field
 
 /* ---------- غلاف يحلّ محل عميل Supabase ---------- */
 const LOCAL_FIRST = new Set(['subjects', 'fields', 'lessons', 'questions', 'exams', 'exam_questions', 'contests', 'contest_questions']);
+const LOCAL_ONE = new Set(['levels', 'stages']);   // صف واحد بالمعرّف فقط (القوائم الكاملة تبقى من الخادم)
 function QB(table) {
   const ops = []; let memo;
   const isWrite = () => ops.some(([k]) => ['insert', 'update', 'delete', 'upsert'].includes(k));
@@ -314,7 +317,7 @@ function QB(table) {
     await OFF.ready();
     if (OFF.isOffline()) return isWrite() ? { data: null, error: { message: 'هذه العملية تحتاج اتصالاً بالإنترنت' } } : OFF.execLocal(table, ops);
     // المحتوى المحمَّل أولاً: نقرأ من الجهاز إن وُجد المطلوب، وإلا نسأل الخادم
-    if (!isWrite() && LOCAL_FIRST.has(table) && OFF.localOk()) {
+    if (!isWrite() && (LOCAL_FIRST.has(table) || (LOCAL_ONE.has(table) && ops.some(([k]) => k === 'single' || k === 'maybeSingle'))) && OFF.localOk()) {
       const l = OFF.execLocal(table, ops);
       if (!l.error && (Array.isArray(l.data) ? l.data.length : l.data)) return l;
     }
@@ -338,6 +341,7 @@ function RPC(name, args) {
     const local = ['get_quiz', 'submit_quiz', 'get_exam', 'submit_exam', 'get_contest', 'submit_contest'].includes(name);
     if (OFF.isOffline()) return local ? OFF.rpcLocal(name, args || {}) : { data: null, error: { message: 'هذه العملية تحتاج اتصالاً بالإنترنت' } };
     let r;
+    if (local && OFF.localOk()) { const l = await OFF.rpcLocal(name, args || {}); if (!l.error) { OFF.soonSync(); return l; } }
     try { r = await OFF.race(Promise.resolve(_sb.rpc(name, args)), 12000); } catch (e) { r = { data: null, error: e }; }
     if (r.error && OFF.isNet(r.error) && local && OFF.hasPacks()) { OFF.setForced(true); return OFF.rpcLocal(name, args || {}); }
     return r;
@@ -1110,7 +1114,7 @@ async function pageMe() {
   const now = Date.now();
   const st = { pending: ['قيد المراجعة', 'b-amber'], approved: ['مقبول', 'b-green'], rejected: ['مرفوض', 'b-red'] };
   $app.innerHTML = `
-    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 22</span></h1>
+    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 23</span></h1>
     <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
     <h2>📴 العمل بلا إنترنت</h2>
     <div class="card" id="offcard"><div id="offstat" class="muted">${esc(OFF.status() || '')}</div>
