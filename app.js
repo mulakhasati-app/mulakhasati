@@ -1110,7 +1110,7 @@ async function pageMe() {
   const now = Date.now();
   const st = { pending: ['قيد المراجعة', 'b-amber'], approved: ['مقبول', 'b-green'], rejected: ['مرفوض', 'b-red'] };
   $app.innerHTML = `
-    <h1>حسابي</h1>
+    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 22</span></h1>
     <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
     <h2>📴 العمل بلا إنترنت</h2>
     <div class="card" id="offcard"><div id="offstat" class="muted">${esc(OFF.status() || '')}</div>
