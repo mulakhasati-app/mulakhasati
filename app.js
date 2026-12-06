@@ -491,7 +491,7 @@ function setProtected(on) {
   let wm = $('#wm');
   if (on && S.profile && !isAdmin()) {
     if (!wm) { wm = document.createElement('div'); wm.id = 'wm'; document.body.appendChild(wm); }
-    const t = esc(`${S.profile.full_name} ${S.profile.phone}`);
+    const ph0 = String(S.profile.phone || ''); const t = esc(`${S.profile.full_name} ${/[A-Za-z]/.test(ph0) ? '***' + ph0.slice(-3) : ph0}`);
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='280' height='170'><text x='18' y='95' transform='rotate(-25 140 85)' font-size='15' fill='rgba(0,0,0,0.14)' font-family='sans-serif'>${t}</text></svg>`;
     wm.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   } else if (wm) wm.remove();
@@ -512,7 +512,7 @@ document.addEventListener('keyup', e => {
 /* ---------- المسارات ---------- */
 const routes = {
   '': pageWelcome, stage: pageStage, level: pageLevel, subject: pageSubject, fields: pageFields, field: pageField, exams: pageExams, exam: pageExam, solved: pageSolved, models: pageModels, solvedexams: pageSolvedExams, contest: pageContest,
-  lesson: pageLesson, quiz: pageQuiz, me: pageMe, login: pageAuth,
+  lesson: pageLesson, quiz: pageQuiz, me: pageMe, login: pageAuth, code: pageCode,
   admin: (...a) => window.pageAdmin(...a)
 };
 async function route() {
@@ -1135,8 +1135,8 @@ async function pageMe() {
   const now = Date.now();
   const st = { pending: ['قيد المراجعة', 'b-amber'], approved: ['مقبول', 'b-green'], rejected: ['مرفوض', 'b-red'] };
   $app.innerHTML = `
-    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 26</span></h1>
-    <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
+    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 27</span></h1>
+    <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${/[A-Za-z]/.test(S.profile?.phone || '') ? 'رقم الطالب: <b dir="ltr" style="user-select:all">' + esc(S.profile.phone) + '</b>' : esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
     <h2>📴 العمل بلا إنترنت</h2>
     <div class="card" id="offcard"><div id="offstat" class="muted">${esc(OFF.status() || '')}</div>
       <div id="offlist" style="margin:8px 0">${OFF.packsInfo().map(p => `<div>${p.ok ? '✔' : '⚠'} ${esc(p.name || 'مستوى')} — ${p.ok ? 'جاهز حتى ' + fmtDate(new Date(p.until).toISOString()) : 'يحتاج اتصالاً لتجديد الصلاحية'}</div>`).join('') || '<div class="muted">لم يُحمَّل شيء بعد. اتصل بالإنترنت وسيُحمَّل المحتوى تلقائياً.</div>'}</div>
@@ -1173,48 +1173,130 @@ const authErr = m => /fetch|network/i.test(m) ? 'تحتاج إنترنت لتس�
   : /Database error/i.test(m) ? 'تعذّر إنشاء الحساب، تحقّق من البيانات'
   : /rate limit/i.test(m) ? 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة' : m;
 
+/* ---------- رقم الطالب: رمز عشوائي يغني عن الهاتف وكلمة المرور ---------- */
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genCode() {
+  for (;;) {
+    const b = crypto.getRandomValues(new Uint8Array(10));
+    const c = [...b].map(x => CODE_ABC[x & 31]).join('');
+    if (/[A-Z]/.test(c) && /[2-9]/.test(c)) return c;
+  }
+}
+const fmtCode = c => c.slice(0, 5) + '-' + c.slice(5);
+function normCode(v) {
+  return String(v || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+const codeEmail = c => `u${c.toLowerCase()}@${PHONE_DOMAIN}`;
+const isCodeLike = v => /[A-Za-z]/.test(String(v || '')) && !String(v).includes('@');
+
 async function pageAuth(mode = 'login') {
   if (S.user) return go(S.after || '#/');
-  const tabs = `<div class="tabs"><a href="#/login" class="${mode === 'login' ? 'on' : ''}">دخول</a>
+  const tabs = `<div class="tabs"><a href="#/login" class="${mode === 'login' || mode === 'phone' ? 'on' : ''}">دخول</a>
     <a href="#/login/signup" class="${mode === 'signup' ? 'on' : ''}">حساب جديد</a></div>`;
   if (mode === 'forgot') {
-    $app.innerHTML = `<h1>نسيت كلمة المرور؟</h1>
-      <div class="notice n-info">تواصل مع المدير وأعطه اسمك ورقم هاتفك، وسيضع لك كلمة مرور جديدة.</div>
+    $app.innerHTML = `<h1>نسيت رقم الطالب؟</h1>
+      <div class="notice n-info">تواصل مع المدير وأعطه اسمك، وسيعطيك رقمك من جديد. وإن كان لك حساب برقم هاتف فادخل منه وغيّر كلمة المرور.</div>
       <p><a href="#/login">رجوع</a></p>`;
     return;
   }
-  const em = S.settings.signup_email || 'optional';
-  $app.innerHTML = `<h1>${mode === 'signup' ? 'إنشاء حساب' : 'تسجيل الدخول'}</h1>${tabs}
+  if (mode === 'signup') {
+    $app.innerHTML = `<h1>إنشاء حساب</h1>${tabs}
+      <form id="af">
+        <label>اسم الطالب</label><input type="text" id="nm" required autocomplete="name">
+        <div class="notice n-info" style="margin-top:12px">🔒 لا نطلب رقم هاتف ولا بريداً. سيعطيك التطبيق <b>رقم الطالب</b> الخاص بك، تدخل به في أي وقت.</div>
+        <button class="btn-block" style="margin-top:14px">إنشاء الحساب</button>
+      </form>`;
+    $('#af').onsubmit = async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true;
+      const name = $('#nm').value.trim();
+      if (name.length < 2) { btn.disabled = false; return toast('اكتب اسم الطالب'); }
+      let code, res;
+      for (let i = 0; i < 3; i++) {
+        code = genCode();
+        res = await sb.auth.signUp({ email: codeEmail(code), password: code, options: { data: { full_name: name, phone: fmtCode(code), contact_email: '' } } });
+        if (!res.error || !/already registered/i.test(res.error.message)) break;
+      }
+      if (res.error) { btn.disabled = false; return toast(authErr(res.error.message)); }
+      if (!res.data.session) { btn.disabled = false; return toast('الحساب يحتاج تفعيلاً من المدير'); }
+      S.newCode = code;
+      await loadSession(); renderNav(); go('#/code');
+    };
+    return;
+  }
+  if (mode === 'login') {
+    $app.innerHTML = `<h1>تسجيل الدخول</h1>${tabs}
+      <form id="af">
+        <label>رقم الطالب</label><input type="text" id="cd" required dir="ltr" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX" style="text-align:center;font-size:20px;letter-spacing:2px">
+        <button class="btn-block" style="margin-top:14px">دخول</button>
+      </form>
+      <p><a href="#/login/forgot">نسيت رقم الطالب؟</a></p>
+      <p class="small muted"><a href="#/login/phone">عندي حساب سابق برقم هاتف وكلمة مرور</a></p>`;
+    $('#af').onsubmit = async e => {
+      e.preventDefault();
+      const btn = e.submitter; btn.disabled = true;
+      const code = normCode($('#cd').value);
+      if (code.length < 8) { btn.disabled = false; return toast('اكتب رقم الطالب كاملاً'); }
+      const res = await sb.auth.signInWithPassword({ email: codeEmail(code), password: code });
+      if (res.error) { btn.disabled = false; return toast(/Invalid login/i.test(res.error.message) ? 'رقم الطالب غير صحيح، تأكد منه' : authErr(res.error.message)); }
+      await loadSession(); renderNav();
+      const to = S.after || '#/'; S.after = null; go(to);
+    };
+    return;
+  }
+  // mode === 'phone': الدخول القديم بالهاتف (والمدير بالبريد)
+  $app.innerHTML = `<h1>الدخول برقم الهاتف</h1>${tabs}
     <form id="af">
-      ${mode === 'signup' ? `<label>الاسم الكامل</label><input type="text" id="nm" required autocomplete="name">` : ''}
       <label>رقم الهاتف</label><input type="text" id="ph" required autocomplete="username" inputmode="tel" dir="ltr" style="text-align:right">
-      ${mode === 'signup' && em !== 'off' ? `<label>البريد الإلكتروني ${em === 'optional' ? '(اختياري)' : ''}</label><input type="email" id="em" ${em === 'required' ? 'required' : ''} autocomplete="email">` : ''}
-      <label>كلمة المرور</label><input type="password" id="pw" required minlength="6" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}">
-      <button class="btn-block" style="margin-top:14px">${mode === 'signup' ? 'إنشاء الحساب' : 'دخول'}</button>
+      <label>كلمة المرور</label><input type="password" id="pw" required minlength="6" autocomplete="current-password">
+      <button class="btn-block" style="margin-top:14px">دخول</button>
     </form>
-    ${mode === 'login' ? '<p><a href="#/login/forgot">نسيت كلمة المرور؟</a></p>' : ''}`;
+    <p><a href="#/login">رجوع للدخول برقم الطالب</a></p>`;
   $('#af').onsubmit = async e => {
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true;
     const raw = $('#ph').value.trim(), password = $('#pw').value;
-    const isMail = raw.includes('@');           // الدخول بالبريد للمدير فقط
+    const isMail = raw.includes('@');
     const d = normPhone(raw);
     if (!isMail && d.length < 8) { btn.disabled = false; return toast('اكتب رقم هاتف صحيحاً'); }
-    const email = isMail ? raw : phoneEmail(d);
-    let res;
-    if (mode === 'signup') {
-      if (isMail) { btn.disabled = false; return toast('التسجيل برقم الهاتف فقط'); }
-      res = await sb.auth.signUp({ email, password, options: { data: {
-        full_name: $('#nm').value.trim(), phone: d, contact_email: ($('#em')?.value || '').trim() } } });
-      if (!res.error && !res.data.session) {
-        btn.disabled = false;
-        return toast('الحساب يحتاج تفعيلاً من المدير');
-      }
-    } else res = await sb.auth.signInWithPassword({ email, password });
+    const res = await sb.auth.signInWithPassword({ email: isMail ? raw : phoneEmail(d), password });
     if (res.error) { btn.disabled = false; return toast(authErr(res.error.message)); }
     await loadSession(); renderNav();
     const to = S.after || '#/'; S.after = null; go(to);
   };
+}
+async function pageCode() {
+  const code = S.newCode;
+  if (!code || !S.user) return go('#/');
+  const shown = fmtCode(code);
+  $app.innerHTML = `<h1>🎉 تم إنشاء حسابك</h1>
+    <div class="notice n-warn">⚠️ هذا هو <b>رقم الطالب</b>، وبه تدخل التطبيق. احتفظ به جيداً ولا تعطه لأحد.</div>
+    <div class="card" style="text-align:center">
+      <div class="muted">رقم الطالب</div>
+      <div id="codeshow" dir="ltr" style="font-size:36px;font-weight:700;letter-spacing:3px;margin:10px 0;user-select:all">${shown}</div>
+      <div class="row-btns" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button id="ccopy" class="btn-light">📋 نسخ</button>
+        <button id="cimg" class="btn-light">🖼️ حفظ كصورة</button>
+      </div>
+    </div>
+    <p class="small muted">يمكنك أيضاً رؤية رقمك دائماً من صفحة «حسابي».</p>
+    <button id="cdone" class="btn-block">✔ حفظت رقمي، متابعة</button>`;
+  $('#ccopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(shown); toast('تم النسخ ✔'); } catch (e) { toast('اضغط مطولاً على الرقم لنسخه'); }
+  };
+  $('#cimg').onclick = () => {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 520;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 520);
+    x.fillStyle = '#1e7b57'; x.fillRect(0, 0, 900, 110);
+    x.fillStyle = '#fff'; x.font = 'bold 48px sans-serif'; x.textAlign = 'center'; x.fillText('ملخصاتي', 450, 72);
+    x.fillStyle = '#333'; x.font = '34px sans-serif'; x.fillText('رقم الطالب: ' + (S.profile?.full_name || ''), 450, 200);
+    x.fillStyle = '#1e7b57'; x.font = 'bold 96px monospace'; x.fillText(shown, 450, 330);
+    x.fillStyle = '#777'; x.font = '26px sans-serif'; x.fillText('احتفظ بهذه الصورة، وبالرقم تدخل التطبيق', 450, 430);
+    x.fillText('mulakhasati-app.github.io/mulakhasati', 450, 480);
+    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'رقم-الطالب.png'; document.body.appendChild(a); a.click(); a.remove(); toast('تم حفظ الصورة ✔'); });
+  };
+  $('#cdone').onclick = () => { if (confirm('هل حفظت رقم الطالب؟ لن يظهر لك هذا الإشعار مرة أخرى.')) { S.newCode = null; go('#/'); } };
 }
 async function pageRecovery() {
   $app.innerHTML = `<h1>كلمة مرور جديدة</h1><form id="af">

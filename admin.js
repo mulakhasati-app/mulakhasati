@@ -99,9 +99,9 @@ async function admSubs(box) {
   $('#sq').oninput = e => draw(e.target.value);
   $('#addsub').onclick = () => manualSub(box);
   $('#resetpw').onclick = async () => {
-    const ph = prompt('رقم هاتف المشترك:'); if (!ph) return;
+    const ph = prompt('رقم هاتف المشترك (أو رقم الطالب):'); if (!ph) return;
     const pw = prompt('كلمة المرور الجديدة (6 أحرف على الأقل):'); if (!pw) return;
-    const d = ph.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '').replace(/^00/, '').replace(/^222(?=\d{8}$)/, '');
+    const d = /[A-Za-z]/.test(ph) ? ph.toLowerCase().replace(/[^a-z0-9]/g, '') : ph.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '').replace(/^00/, '').replace(/^222(?=\d{8}$)/, '');
     const { error } = await sb.rpc('admin_set_password', { p_email: 'u' + d + '@mulakhasati.app', p_pw: pw });
     toast(error ? 'خطأ: ' + error.message : 'تم تغيير كلمة المرور ✔');
   };
