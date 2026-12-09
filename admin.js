@@ -10,11 +10,11 @@ const admCache = {};
 
 async function pageAdmin(tab = 'payments') {
   if (!isAdmin()) { $app.innerHTML = '<div class="notice n-bad">هذه الصفحة للمدير فقط.</div>'; return; }
-  const tabs = [['payments', '💳 طلبات الدفع'], ['subs', '👥 المشتركون'], ['content', '📚 المحتوى والأسعار'], ['settings', '⚙️ الإعدادات'], ['stats', '📊 الإحصاءات']];
+  const tabs = [['payments', '💳 طلبات الدفع'], ['subs', '👥 المشتركون'], ['content', '📚 المحتوى والأسعار'], ['settings', '⚙️ الإعدادات'], ['teachers', '👩‍🏫 المعلمون'], ['stats', '📊 الإحصاءات']];
   $app.innerHTML = `<h1>لوحة المدير</h1>
     <div class="tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>
     <div id="adm"></div>`;
-  const fn = { payments: admPayments, subs: admSubs, content: admContent, settings: admSettings, stats: admStats }[tab] || admPayments;
+  const fn = { payments: admPayments, subs: admSubs, content: admContent, settings: admSettings, teachers: admTeachers, stats: admStats }[tab] || admPayments;
   await fn($('#adm'));
 }
 window.pageAdmin = pageAdmin;
@@ -950,4 +950,26 @@ async function importContest(box) {
       btn.disabled = false; btn.textContent = 'إنشاء الامتحان';
     }
   };
+}
+
+/* =============== المعلمون =============== */
+async function admTeachers(box) {
+  const rows = await q(sb.from('profiles').select('id,full_name,school,teacher_subject,teacher_code,teacher_status,created_at')
+    .eq('role', 'teacher').order('created_at', { ascending: false }).limit(200));
+  const st = { pending: ['بانتظار الاعتماد', 'b-amber'], approved: ['معتمد', 'b-green'], blocked: ['موقوف', 'b-red'] };
+  box.innerHTML = `<h2>المعلمون (${rows.length})</h2>
+    <div class="notice n-info">عند اعتماد المعلم يستطيع أولياء الأمور الانضمام برقمه، ويستطيع إرسال الواجبات. المعلم لا يحصل على المحتوى المدفوع بصفته معلماً.</div>
+    ${rows.length ? `<div class="list">${rows.map(t => { const s = st[t.teacher_status] || st.pending; return `
+      <div class="row" style="flex-wrap:wrap"><span class="grow"><b>${esc(t.full_name)}</b><br>
+        <small class="muted">${esc([t.school, t.teacher_subject].filter(Boolean).join(' · ') || '—')}</small><br>
+        <small class="muted" dir="ltr">${esc(t.teacher_code || '')}</small></span>
+        <span class="badge ${s[1]}">${s[0]}</span>
+        <span class="actions">
+          ${t.teacher_status !== 'approved' ? `<button class="btn-sm" data-st="approved" data-id="${t.id}">اعتماد</button>` : ''}
+          ${t.teacher_status !== 'blocked' ? `<button class="btn-red btn-sm" data-st="blocked" data-id="${t.id}">إيقاف</button>` : ''}
+        </span></div>`; }).join('')}</div>` : '<div class="muted">لم يسجّل أي معلم بعد.</div>'}`;
+  $$('[data-st]', box).forEach(b => b.onclick = async () => {
+    const r = await sb.from('profiles').update({ teacher_status: b.dataset.st }).eq('id', b.dataset.id);
+    if (r.error) return toast('تعذّر التحديث'); toast('تم'); admTeachers(box);
+  });
 }
