@@ -475,8 +475,6 @@ function renderNav() {
   let h = '';
   if (S.user) {
     if (isAdmin()) h += '<a href="#/admin">لوحة المدير</a>';
-    if (isTeacher()) h += '<a href="#/teacher">لوحتي</a>';
-    else if (isStudent()) h += '<a href="#/homework">واجباتي</a>';
     h += '<a href="#/me">حسابي</a><button id="logout">خروج</button>';
   } else h += '<a href="#/login">دخول</a>';
   $nav.innerHTML = h;
@@ -515,8 +513,6 @@ document.addEventListener('keyup', e => {
 const routes = {
   '': pageWelcome, stage: pageStage, level: pageLevel, subject: pageSubject, fields: pageFields, field: pageField, exams: pageExams, exam: pageExam, solved: pageSolved, models: pageModels, solvedexams: pageSolvedExams, contest: pageContest,
   lesson: pageLesson, quiz: pageQuiz, me: pageMe, login: pageAuth, code: pageCode,
-  teacher: pageTeacher, tnew: pageTNew, tassign: pageTAssign, tclass: pageTClass, teachers: pageTeachers, homework: pageHomework, hw: pageHw,
-  ttnew: pageTTNew, ttest: pageTTest, tplan: pageTPlan, tests: pageTests, take: pageTake, trev: pageTRev, plan: pagePlan,
   admin: (...a) => window.pageAdmin(...a)
 };
 async function route() {
@@ -531,7 +527,7 @@ async function route() {
   try { await (routes[name] || pageWelcome)(...parts.slice(1)); addBackBar(name); }
   catch (e) {
     console.error(e);
-    $app.innerHTML = `<div class="notice n-bad">حدث خطأ: ${esc(typeof netMsg === 'function' ? netMsg(e) : (e.message || e))}</div><a class="btn btn-light" href="#/">الرئيسية</a>`;
+    $app.innerHTML = `<div class="notice n-bad">حدث خطأ: ${esc(e.message || e)}</div><a class="btn btn-light" href="#/">الرئيسية</a>`;
   }
 }
 // زر رجوع واضح أعلى كل صفحة داخلية: يعود إلى الصفحة الأعلى مباشرة (آخر رابط في شريط المسار)
@@ -564,13 +560,10 @@ async function pageWelcome() {
   $app.innerHTML = `
     <div class="hero"><h1>📚 ملخصاتي</h1><p>دروس ملخصة بصور تعبيرية واختبارات لكل مستوى دراسي</p></div>
     ${freeActive() ? `<div class="notice n-ok">🎁 الوضع المجاني مفعّل: كل المحتوى مفتوح حتى <b>${new Date(S.settings.free_end).toLocaleString('ar-u-nu-latn')}</b></div>` : ''}
-    ${isTeacher() ? '<a class="card" href="#/teacher" style="display:block;text-align:center;font-weight:700">👩‍🏫 لوحة المعلم: واجباتي وتلاميذي</a>' : ''}
-    ${isStudent() ? '<div style="display:flex;gap:8px;margin:10px 0"><a class="card" href="#/homework" style="flex:1;margin:0;text-align:center;font-weight:700">📝 واجباتي <span id="hwn" class="badge b-red" style="display:none"></span></a><a class="card" href="#/teachers" style="flex:1;margin:0;text-align:center;font-weight:700">👩‍🏫 معلميّ</a></div><div style="display:flex;gap:8px;margin:10px 0"><a class="card" href="#/tests" style="flex:1;margin:0;text-align:center;font-weight:700">📋 اختباراتي <span id="tsn" class="badge b-red" style="display:none"></span></a><a class="card" href="#/plan" style="flex:1;margin:0;text-align:center;font-weight:700">📅 جدول الأسبوع</a></div>' : ''}
     <h2>${esc(title)}</h2>
     ${tiles}
     <div id="inst"></div>`;
   renderInstall();
-  hwBadge();
 }
 function renderInstall() {
   const box = $('#inst'); if (!box) return;
@@ -1142,10 +1135,8 @@ async function pageMe() {
   const now = Date.now();
   const st = { pending: ['قيد المراجعة', 'b-amber'], approved: ['مقبول', 'b-green'], rejected: ['مرفوض', 'b-red'] };
   $app.innerHTML = `
-    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 29</span></h1>
-    <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${/[A-Za-z]/.test(S.profile?.phone || '') ? (isTeacher() ? 'رقم الدخول' : 'رقم الطالب') + ': <b dir="ltr" style="user-select:all">' + esc(S.profile.phone) + '</b>' : esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
-    ${isStudent() ? '<div style="display:flex;gap:8px;margin:10px 0"><a class="btn btn-light" style="flex:1;text-align:center" href="#/homework">📝 واجباتي</a><a class="btn btn-light" style="flex:1;text-align:center" href="#/teachers">👩‍🏫 معلميّ</a></div>' : ''}
-    ${isTeacher() ? '<a class="btn btn-light btn-block" style="text-align:center;margin:10px 0" href="#/teacher">👩‍🏫 لوحة المعلم</a>' : ''}
+    <h1>حسابي <span class="small muted" style="font-size:12px;font-weight:400">إصدار التطبيق 27</span></h1>
+    <div class="card"><b>${esc(S.profile?.full_name)}</b><br><span class="muted">${/[A-Za-z]/.test(S.profile?.phone || '') ? 'رقم الطالب: <b dir="ltr" style="user-select:all">' + esc(S.profile.phone) + '</b>' : esc(S.profile?.phone)}${S.profile?.email ? ' · ' + esc(S.profile.email) : ''}</span></div>
     <h2>📴 العمل بلا إنترنت</h2>
     <div class="card" id="offcard"><div id="offstat" class="muted">${esc(OFF.status() || '')}</div>
       <div id="offlist" style="margin:8px 0">${OFF.packsInfo().map(p => `<div>${p.ok ? '✔' : '⚠'} ${esc(p.name || 'مستوى')} — ${p.ok ? 'جاهز حتى ' + fmtDate(new Date(p.until).toISOString()) : 'يحتاج اتصالاً لتجديد الصلاحية'}</div>`).join('') || '<div class="muted">لم يُحمَّل شيء بعد. اتصل بالإنترنت وسيُحمَّل المحتوى تلقائياً.</div>'}</div>
@@ -1209,50 +1200,26 @@ async function pageAuth(mode = 'login') {
     return;
   }
   if (mode === 'signup') {
-    let role = 'student';
     $app.innerHTML = `<h1>إنشاء حساب</h1>${tabs}
       <form id="af">
-        <label>أنا</label>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="btn-sm" id="rl-s" style="flex:1;padding:12px 6px">👨‍👩‍👧 طالب / ولي أمر</button>
-          <button type="button" class="btn-line btn-sm" id="rl-t" style="flex:1;padding:12px 6px">👩‍🏫 معلم</button>
-        </div>
-        <label id="lnm">اسم الطالب</label><input type="text" id="nm" required autocomplete="name">
-        <div id="tf" style="display:none">
-          <label>المدرسة</label><input type="text" id="sc" maxlength="120">
-          <label>المادة التي تدرّسها</label><input type="text" id="sj" maxlength="80" placeholder="مثال: الرياضيات">
-        </div>
-        <div class="notice n-info" id="rlnote" style="margin-top:12px">🔒 لا نطلب رقم هاتف ولا بريداً. سيعطيك التطبيق <b>رقم الطالب</b> الخاص بك، تدخل به في أي وقت.</div>
+        <label>اسم الطالب</label><input type="text" id="nm" required autocomplete="name">
+        <div class="notice n-info" style="margin-top:12px">🔒 لا نطلب رقم هاتف ولا بريداً. سيعطيك التطبيق <b>رقم الطالب</b> الخاص بك، تدخل به في أي وقت.</div>
         <button class="btn-block" style="margin-top:14px">إنشاء الحساب</button>
       </form>`;
-    const setRole = r => {
-      role = r;
-      $('#rl-s').className = r === 'student' ? 'btn-sm' : 'btn-line btn-sm';
-      $('#rl-t').className = r === 'teacher' ? 'btn-sm' : 'btn-line btn-sm';
-      $('#lnm').textContent = r === 'teacher' ? 'اسمك الكامل' : 'اسم الطالب';
-      $('#tf').style.display = r === 'teacher' ? 'block' : 'none';
-      $('#rlnote').innerHTML = r === 'teacher'
-        ? '👩‍🏫 سيُنشأ لك حساب معلم و<b>رقم معلم</b> تعطيه لأولياء الأمور. يُفعَّل الحساب بعد اعتماد المدير.'
-        : '🔒 لا نطلب رقم هاتف ولا بريداً. سيعطيك التطبيق <b>رقم الطالب</b> الخاص بك، تدخل به في أي وقت.';
-    };
-    $('#rl-s').onclick = () => setRole('student');
-    $('#rl-t').onclick = () => setRole('teacher');
     $('#af').onsubmit = async e => {
       e.preventDefault();
       const btn = e.submitter; btn.disabled = true;
       const name = $('#nm').value.trim();
-      if (name.length < 2) { btn.disabled = false; return toast(role === 'teacher' ? 'اكتب اسمك' : 'اكتب اسم الطالب'); }
-      let code, tcode = '', res;
-      for (let i = 0; i < 4; i++) {
+      if (name.length < 2) { btn.disabled = false; return toast('اكتب اسم الطالب'); }
+      let code, res;
+      for (let i = 0; i < 3; i++) {
         code = genCode();
-        const data = { full_name: name, phone: fmtCode(code), contact_email: '' };
-        if (role === 'teacher') { tcode = genTeacherCode(); Object.assign(data, { role: 'teacher', school: $('#sc').value.trim(), teacher_subject: $('#sj').value.trim(), teacher_code: tcode }); }
-        res = await sb.auth.signUp({ email: codeEmail(code), password: code, options: { data } });
-        if (!res.error || !/already registered|database error|duplicate/i.test(res.error.message)) break;
+        res = await sb.auth.signUp({ email: codeEmail(code), password: code, options: { data: { full_name: name, phone: fmtCode(code), contact_email: '' } } });
+        if (!res.error || !/already registered/i.test(res.error.message)) break;
       }
       if (res.error) { btn.disabled = false; return toast(authErr(res.error.message)); }
       if (!res.data.session) { btn.disabled = false; return toast('الحساب يحتاج تفعيلاً من المدير'); }
-      S.newCode = code; S.newTeacher = tcode || null;
+      S.newCode = code;
       await loadSession(); renderNav(); go('#/code');
     };
     return;
@@ -1273,7 +1240,7 @@ async function pageAuth(mode = 'login') {
       const res = await sb.auth.signInWithPassword({ email: codeEmail(code), password: code });
       if (res.error) { btn.disabled = false; return toast(/Invalid login/i.test(res.error.message) ? 'رقم الطالب غير صحيح، تأكد منه' : authErr(res.error.message)); }
       await loadSession(); renderNav();
-      const to = S.after || (S.profile?.role === 'teacher' ? '#/teacher' : '#/'); S.after = null; go(to);
+      const to = S.after || '#/'; S.after = null; go(to);
     };
     return;
   }
@@ -1295,770 +1262,42 @@ async function pageAuth(mode = 'login') {
     const res = await sb.auth.signInWithPassword({ email: isMail ? raw : phoneEmail(d), password });
     if (res.error) { btn.disabled = false; return toast(authErr(res.error.message)); }
     await loadSession(); renderNav();
-    const to = S.after || (S.profile?.role === 'teacher' ? '#/teacher' : '#/'); S.after = null; go(to);
+    const to = S.after || '#/'; S.after = null; go(to);
   };
 }
 async function pageCode() {
   const code = S.newCode;
   if (!code || !S.user) return go('#/');
-  const shown = fmtCode(code), tc = S.newTeacher, lbl = tc ? 'رقم الدخول' : 'رقم الطالب';
-  const waMsg = tc ? `السلام عليكم، أدعوكم للانضمام إلى فصلي في تطبيق «ملخصاتي».\nبعد فتح حساب لابنكم، ادخلوا إلى «معلميّ» واكتبوا رقم المعلم: ${tc}\nرابط التطبيق: ${APP_URL}` : '';
+  const shown = fmtCode(code);
   $app.innerHTML = `<h1>🎉 تم إنشاء حسابك</h1>
-    <div class="notice n-warn">⚠️ هذا هو <b>${lbl}</b>، وبه تدخل التطبيق. احتفظ به جيداً ولا تعطه لأحد.</div>
+    <div class="notice n-warn">⚠️ هذا هو <b>رقم الطالب</b>، وبه تدخل التطبيق. احتفظ به جيداً ولا تعطه لأحد.</div>
     <div class="card" style="text-align:center">
-      <div class="muted">${lbl}</div>
+      <div class="muted">رقم الطالب</div>
       <div id="codeshow" dir="ltr" style="font-size:36px;font-weight:700;letter-spacing:3px;margin:10px 0;user-select:all">${shown}</div>
       <div class="row-btns" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <button id="ccopy" class="btn-light">📋 نسخ</button>
         <button id="cimg" class="btn-light">🖼️ حفظ كصورة</button>
       </div>
     </div>
-    ${tc ? `<div class="card" style="text-align:center">
-      <div class="muted">رقم المعلم — أعطه لأولياء الأمور ليربطوا أبناءهم بك</div>
-      <div dir="ltr" style="font-size:30px;font-weight:700;letter-spacing:3px;margin:8px 0;user-select:all">${tc}</div>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="tcopy2" class="btn-light">📋 نسخ</button>
-      <a class="btn btn-light" target="_blank" rel="noopener" href="${waLink(waMsg)}">📲 واتساب</a></div>
-      <div class="muted small" style="margin-top:8px">⏳ حسابك قيد المراجعة، وسيُفعَّل بعد اعتماد المدير.</div></div>` : ''}
-    <p class="small muted">${tc ? 'يمكنك رؤية رقم المعلم دائماً من لوحة المعلم، ورقم الدخول من «حسابي».' : 'يمكنك أيضاً رؤية رقمك دائماً من صفحة «حسابي».'}</p>
+    <p class="small muted">يمكنك أيضاً رؤية رقمك دائماً من صفحة «حسابي».</p>
     <button id="cdone" class="btn-block">✔ حفظت رقمي، متابعة</button>`;
-  $('#ccopy').onclick = () => copyText(shown);
-  $('#tcopy2')?.addEventListener('click', () => copyText(tc));
+  $('#ccopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(shown); toast('تم النسخ ✔'); } catch (e) { toast('اضغط مطولاً على الرقم لنسخه'); }
+  };
   $('#cimg').onclick = () => {
     const c = document.createElement('canvas'); c.width = 900; c.height = 520;
     const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 900, 520);
     x.fillStyle = '#1e7b57'; x.fillRect(0, 0, 900, 110);
     x.fillStyle = '#fff'; x.font = 'bold 48px sans-serif'; x.textAlign = 'center'; x.fillText('ملخصاتي', 450, 72);
-    x.fillStyle = '#333'; x.font = '34px sans-serif'; x.fillText(lbl + ': ' + (S.profile?.full_name || ''), 450, 200);
+    x.fillStyle = '#333'; x.font = '34px sans-serif'; x.fillText('رقم الطالب: ' + (S.profile?.full_name || ''), 450, 200);
     x.fillStyle = '#1e7b57'; x.font = 'bold 96px monospace'; x.fillText(shown, 450, 330);
     x.fillStyle = '#777'; x.font = '26px sans-serif'; x.fillText('احتفظ بهذه الصورة، وبالرقم تدخل التطبيق', 450, 430);
     x.fillText('mulakhasati-app.github.io/mulakhasati', 450, 480);
-    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'رقم-الدخول.png'; document.body.appendChild(a); a.click(); a.remove(); toast('تم حفظ الصورة ✔'); });
+    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'رقم-الطالب.png'; document.body.appendChild(a); a.click(); a.remove(); toast('تم حفظ الصورة ✔'); });
   };
-  $('#cdone').onclick = () => { if (confirm('هل حفظت رقم الدخول؟ لن يظهر لك هذا الإشعار مرة أخرى.')) { S.newCode = null; S.newTeacher = null; go(tc ? '#/teacher' : '#/'); } };
+  $('#cdone').onclick = () => { if (confirm('هل حفظت رقم الطالب؟ لن يظهر لك هذا الإشعار مرة أخرى.')) { S.newCode = null; go('#/'); } };
 }
-
-/* =====================================================================
-   المعلمون والواجبات
-   ===================================================================== */
-const CODE_T = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function genTeacherCode() {
-  const b = crypto.getRandomValues(new Uint8Array(5));
-  return 'T-' + [...b].map(x => CODE_T[x & 31]).join('');
-}
-const isTeacher = () => S.profile?.role === 'teacher';
-const isStudent = () => S.profile?.role === 'student';
-const nl2br = s => esc(s).replace(/\n/g, '<br>');
-const fmtDT = d => new Date(d).toLocaleString('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
-function dayText(n) { return n <= 1 ? 'غداً' : n === 2 ? 'بعد يومين' : n <= 10 ? `بعد ${n} أيام` : `بعد ${n} يوماً`; }
-function dueBadge(due, done) {
-  if (!due) return '<span class="badge b-gray">بلا موعد</span>';
-  const ms = new Date(due) - Date.now();
-  if (done) return `<span class="badge b-gray">الموعد ${fmtDate(due)}</span>`;
-  if (ms < 0) return '<span class="badge b-red">⚠️ تأخر</span>';
-  if (ms < 864e5) return '<span class="badge b-amber">ينتهي اليوم</span>';
-  return `<span class="badge b-green">${dayText(Math.ceil(ms / 864e5))}</span>`;
-}
-const waLink = msg => 'https://wa.me/?text=' + encodeURIComponent(msg);
-const APP_URL = 'https://mulakhasati-app.github.io/mulakhasati/';
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); toast('تم النسخ ✔'); } catch (e) { toast('اضغط مطولاً على الرقم لنسخه'); }
-}
-function netMsg(e) { return OFF.isNet(e) ? 'تحتاج اتصالاً بالإنترنت لهذه الصفحة' : (e.message || e); }
-
-/* ---------- لوحة المعلم ---------- */
-async function pageTeacher() {
-  if (!S.user) { S.after = '#/teacher'; return go('#/login'); }
-  if (!isTeacher()) { $app.innerHTML = '<div class="notice n-bad">هذه الصفحة لحسابات المعلمين فقط.</div>'; return; }
-  const p = S.profile, ok = p.teacher_status === 'approved';
-  const waMsg = `السلام عليكم، أدعوكم للانضمام إلى فصلي في تطبيق «ملخصاتي».\nبعد فتح حساب لابنكم، ادخلوا إلى «معلميّ» واكتبوا رقم المعلم: ${p.teacher_code}\nرابط التطبيق: ${APP_URL}`;
-  let list = [], tl = [];
-  if (ok) { list = await q(sb.rpc('teacher_assignments')); try { tl = await q(sb.rpc('teacher_tests')); } catch (e) {} }
-  $app.innerHTML = `
-    <h1>👩‍🏫 لوحة المعلم</h1>
-    <div class="card"><b>${esc(p.full_name)}</b><br><span class="muted">${esc([p.school, p.teacher_subject].filter(Boolean).join(' · ') || '—')}</span></div>
-    ${p.teacher_status === 'pending' ? '<div class="notice n-warn">⏳ حسابك قيد المراجعة. سيُفعَّل بعد اعتماد المدير، وحينها يستطيع أولياء الأمور الانضمام وتستطيع إرسال الواجبات.</div>' : ''}
-    ${p.teacher_status === 'blocked' ? '<div class="notice n-bad">تم إيقاف حساب المعلم. تواصل مع المدير.</div>' : ''}
-    <div class="card" style="text-align:center">
-      <div class="muted">رقم المعلم — أعطه لأولياء الأمور ليربطوا أبناءهم بك</div>
-      <div dir="ltr" style="font-size:34px;font-weight:700;letter-spacing:3px;margin:8px 0;user-select:all">${esc(p.teacher_code || '')}</div>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button class="btn-light" id="tcopy">📋 نسخ</button>
-        <a class="btn btn-light" target="_blank" rel="noopener" href="${waLink(waMsg)}">📲 إرسال عبر واتساب</a></div>
-    </div>
-    ${ok ? `<div style="display:flex;gap:10px;margin:14px 0">
-      <a class="btn" style="flex:1;text-align:center" href="#/tnew">➕ واجب جديد</a>
-      <a class="btn btn-light" style="flex:1;text-align:center" href="#/tclass">👥 تلاميذي</a></div>
-    <div style="display:flex;gap:10px;margin:0 0 14px">
-      <a class="btn" style="flex:1;text-align:center" href="#/ttnew">📝 اختبار / تمرين</a>
-      <a class="btn btn-light" style="flex:1;text-align:center" href="#/tplan">📅 جدول الأسبوع</a></div>
-    ${tl.length ? `<h2>الاختبارات والتمارين</h2><div class="list">${tl.map(t => { const k = testStatus(t); return `
-      <a class="row" href="#/ttest/${t.id}"><span style="font-size:20px">${kindIcon(t.kind)}</span><span class="grow" style="flex:1"><b>${esc(t.title)}</b><br>
-        <small class="muted">${k === 'upcoming' ? 'يبدأ ' + fmtDT(t.opens_at) : k === 'open' ? '🟢 مفتوح حتى ' + fmtDT(t.closes_at) : '🔒 انتهى ' + fmtDate(t.closes_at)} · ${t.q_count} سؤالاً</small></span>
-        <span class="badge ${k === 'closed' ? 'b-gray' : 'b-amber'}">${t.submitted_count} / ${t.member_count}</span></a>`; }).join('')}</div>` : ''}
-    <h2>الواجبات المرسلة</h2>
-    ${list.length ? `<div class="list">${list.map(a => `
-      <a class="row" href="#/tassign/${a.id}"><span class="grow"><b>${esc(a.title)}</b><br>
-        <small class="muted">أُرسل ${fmtDate(a.created_at)}${a.due_at ? ' · الموعد ' + fmtDT(a.due_at) : ''}</small></span>
-        <span class="badge ${a.total_count && a.done_count >= a.total_count ? 'b-green' : 'b-amber'}">${a.done_count} / ${a.total_count}</span></a>`).join('')}</div>`
-      : '<div class="notice n-info">لم ترسل واجباً بعد. اضغط «واجب جديد» للبدء.</div>'}` : ''}`;
-  $('#tcopy').onclick = () => copyText(p.teacher_code);
-}
-
-/* ---------- واجب جديد ---------- */
-async function pageTNew() {
-  if (!S.user) { S.after = '#/tnew'; return go('#/login'); }
-  if (!isTeacher() || S.profile.teacher_status !== 'approved') return go('#/teacher');
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › واجب جديد</div>
-    <h1>➕ واجب جديد</h1>
-    <form id="af">
-      <label>عنوان الواجب</label><input type="text" id="ti" required maxlength="120" placeholder="مثال: حفظ جدول الضرب">
-      <label>التعليمات</label><textarea id="bd" maxlength="4000" placeholder="اكتب ما المطلوب من التلميذ بوضوح"></textarea>
-      <label>موعد التسليم (اختياري)</label>
-      <input type="datetime-local" id="du" style="width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        <button type="button" class="btn-line btn-sm" data-d="1">غداً</button>
-        <button type="button" class="btn-line btn-sm" data-d="3">بعد 3 أيام</button>
-        <button type="button" class="btn-line btn-sm" data-d="7">بعد أسبوع</button>
-        <button type="button" class="btn-line btn-sm" data-d="0">بلا موعد</button></div>
-      <button class="btn-block" style="margin-top:16px">إرسال الواجب لتلاميذي</button>
-    </form>`;
-  $$('[data-d]').forEach(b => b.onclick = () => {
-    const n = +b.dataset.d;
-    if (!n) { $('#du').value = ''; return; }
-    const d = new Date(Date.now() + n * 864e5); d.setHours(20, 0, 0, 0);
-    const z = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-    $('#du').value = z;
-  });
-  $('#af').onsubmit = async e => {
-    e.preventDefault();
-    const btn = e.submitter; btn.disabled = true;
-    const title = $('#ti').value.trim(); if (!title) { btn.disabled = false; return toast('اكتب عنوان الواجب'); }
-    const du = $('#du').value;
-    const r = await sb.from('assignments').insert({ teacher_id: S.user.id, title, body: $('#bd').value.trim(), due_at: du ? new Date(du).toISOString() : null });
-    if (r.error) { btn.disabled = false; return toast('تعذّر الإرسال: ' + netMsg(r.error)); }
-    toast('تم إرسال الواجب ✔'); go('#/teacher');
-  };
-}
-
-/* ---------- نتائج واجب ---------- */
-async function pageTAssign(id) {
-  if (!S.user) { S.after = '#/tassign/' + id; return go('#/login'); }
-  if (!isTeacher()) return go('#/');
-  const [a, rows] = await Promise.all([
-    q(sb.from('assignments').select('*').eq('id', id).single()),
-    q(sb.rpc('assignment_results', { p_assignment: id }))
-  ]);
-  const done = rows.filter(r => r.done), late = done.filter(r => r.late).length;
-  const total = rows.length, pct = total ? Math.round(done.length * 100 / total) : 0;
-  const overdue = a.due_at && new Date(a.due_at) < Date.now();
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › نتائج الواجب</div>
-    <h1>${esc(a.title)}</h1>
-    <div class="card"><div class="muted">${a.due_at ? 'الموعد: ' + fmtDT(a.due_at) : 'بلا موعد'}</div>
-      ${a.body ? `<div style="margin-top:8px">${nl2br(a.body)}</div>` : ''}</div>
-    <div style="display:flex;gap:8px;margin:12px 0">
-      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${done.length}<small class="muted" style="font-size:14px"> / ${total}</small></div><div class="muted small">أنجزوا</div></div>
-      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${pct}%</div><div class="muted small">نسبة الإنجاز</div></div>
-      <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${late}</div><div class="muted small">سلّموا متأخرين</div></div></div>
-    <div style="height:10px;background:var(--line);border-radius:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
-    <h2>التلاميذ</h2>
-    ${rows.length ? `<div class="list">${rows.map(r => `
-      <div class="row"><span class="grow"><b>${esc(r.full_name || 'تلميذ')}</b>
-        ${r.done ? `<br><small class="muted">سلّم ${fmtDT(r.done_at)}</small>` : ''}
-        ${r.note ? `<br><small>💬 ${esc(r.note)}</small>` : ''}</span>
-        ${r.done ? (r.late ? '<span class="badge b-amber">متأخر</span>' : '<span class="badge b-green">✅ أنجز</span>')
-                 : (overdue ? '<span class="badge b-red">لم يسلّم</span>' : '<span class="badge b-gray">⏳ لم ينجز</span>')}</div>`).join('')}</div>`
-      : '<div class="notice n-info">لا يوجد تلاميذ في فصلك بعد. أعطِ رقم المعلم لأولياء الأمور.</div>'}
-    <button class="btn-red btn-block" id="delas" style="margin-top:18px">🗑️ حذف هذا الواجب</button>`;
-  $('#delas').onclick = async () => {
-    if (!confirm('حذف الواجب ونتائجه نهائياً؟')) return;
-    const r = await sb.from('assignments').delete().eq('id', id);
-    if (r.error) return toast('تعذّر الحذف'); toast('تم الحذف'); go('#/teacher');
-  };
-}
-
-/* ---------- تلاميذ المعلم ومقاييس مستواهم ---------- */
-function levelTag(r) {
-  if (!r.total) return { k: 'none', t: '— لا واجبات بعد', c: 'b-gray', i: '⚪' };
-  const rate = r.done / r.total;
-  if (rate >= 0.8) return { k: 'good', t: 'ملتزم', c: 'b-green', i: '🟢' };
-  if (rate >= 0.5) return { k: 'mid', t: 'متوسط', c: 'b-amber', i: '🟡' };
-  return { k: 'low', t: 'يحتاج متابعة', c: 'b-red', i: '🔴' };
-}
-function trendOf(r) {
-  if (r.total < 4 || !r.recent_total) return '';
-  const all = r.done / r.total, rec = r.recent_done / r.recent_total;
-  return rec > all + 0.15 ? '↗️ يتحسن' : rec < all - 0.15 ? '↘️ يتراجع' : '➡️ ثابت';
-}
-async function pageTClass() {
-  if (!S.user) { S.after = '#/tclass'; return go('#/login'); }
-  if (!isTeacher()) return go('#/');
-  const rows = await q(sb.rpc('teacher_class'));
-  const tags = rows.map(levelTag), cnt = k => tags.filter(t => t.k === k).length;
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › تلاميذي</div>
-    <h1>👥 تلاميذي <span class="muted" style="font-size:15px;font-weight:400">(${rows.length})</span></h1>
-    ${rows.length ? `
-    <div style="display:flex;gap:8px;margin:10px 0">
-      <div class="card" style="flex:1;text-align:center;margin:0">🟢 <b>${cnt('good')}</b><div class="muted small">ملتزم</div></div>
-      <div class="card" style="flex:1;text-align:center;margin:0">🟡 <b>${cnt('mid')}</b><div class="muted small">متوسط</div></div>
-      <div class="card" style="flex:1;text-align:center;margin:0">🔴 <b>${cnt('low')}</b><div class="muted small">يحتاج متابعة</div></div></div>
-    <div class="list">${rows.map((r, i) => { const t = tags[i], pct = r.total ? Math.round(r.done * 100 / r.total) : 0; return `
-      <div class="card" style="margin:0"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:20px">${t.i}</span>
-        <b class="grow" style="flex:1">${esc(r.full_name || 'تلميذ')}</b><span class="badge ${t.c}">${t.t}</span></div>
-        ${r.total ? `<div style="height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 6px"><div style="height:100%;width:${pct}%;background:var(--green)"></div></div>
-        <div class="muted small">أنجز ${r.done} من ${r.total} (${pct}%)${r.late ? ' · متأخر ' + r.late : ''}${trendOf(r) ? ' · ' + trendOf(r) : ''}</div>` : ''}
-        <div style="margin-top:8px"><button class="btn-red btn-sm" data-rm="${r.student_id}">إزالة من فصلي</button></div></div>`; }).join('')}</div>
-    <div class="notice n-info" style="margin-top:14px">🟢 أنجز 80% فأكثر · 🟡 من 50% إلى 79% · 🔴 أقل من 50%. الاتجاه يقارن آخر 3 واجبات بالمتوسط العام.</div>`
-    : '<div class="notice n-info">لا يوجد تلاميذ بعد. أعطِ رقم المعلم لأولياء الأمور من لوحتك.</div>'}`;
-  $$('[data-rm]').forEach(b => b.onclick = async () => {
-    if (!confirm('إزالة هذا التلميذ من فصلك؟')) return;
-    const r = await sb.from('class_members').delete().eq('teacher_id', S.user.id).eq('student_id', b.dataset.rm);
-    if (r.error) return toast('تعذّرت الإزالة'); toast('تمت الإزالة'); route();
-  });
-}
-
-/* ---------- ولي الأمر: معلميّ ---------- */
-async function pageTeachers() {
-  if (!S.user) { S.after = '#/teachers'; return go('#/login'); }
-  if (!isStudent()) return go(isTeacher() ? '#/teacher' : '#/');
-  const mine = await q(sb.rpc('my_teachers'));
-  try { localStorage.setItem('mlk_hasteacher', mine.length ? '1' : '0'); } catch (e) {}
-  $app.innerHTML = `
-    <h1>👩‍🏫 معلميّ</h1>
-    <div class="card"><b>الانضمام إلى معلم</b>
-      <div class="muted small" style="margin:4px 0 8px">اكتب رقم المعلم الذي أعطاك إياه المعلم، فتصلك واجباته داخل التطبيق.</div>
-      <input type="text" id="tc" dir="ltr" placeholder="T-XXXXX" autocapitalize="characters" autocomplete="off" style="text-align:center;font-size:20px;letter-spacing:2px">
-      <button class="btn-block" id="tfind" style="margin-top:10px">بحث</button>
-      <div id="tprev"></div></div>
-    <h2>معلميّ الحاليون</h2>
-    ${mine.length ? `<div class="list">${mine.map(t => `
-      <div class="row"><span class="grow"><b>${esc(t.full_name)}</b><br><small class="muted">${esc([t.school, t.subject].filter(Boolean).join(' · ') || '—')}</small></span>
-        <button class="btn-red btn-sm" data-lv="${t.teacher_id}">مغادرة</button></div>`).join('')}</div>`
-      : '<div class="muted">لم تنضم إلى معلم بعد.</div>'}
-    ${mine.length ? '<a class="btn btn-block" style="margin-top:14px;text-align:center" href="#/homework">📝 واجباتي</a>' : ''}`;
-  $('#tfind').onclick = async () => {
-    const code = $('#tc').value.trim(); if (!code) return toast('اكتب رقم المعلم');
-    $('#tfind').disabled = true;
-    const r = await sb.rpc('teacher_preview', { p_code: code });
-    $('#tfind').disabled = false;
-    if (r.error || !r.data?.length) { $('#tprev').innerHTML = `<div class="notice n-bad">${esc(r.error ? netMsg(r.error) : 'لا يوجد معلم بهذا الرقم')}</div>`; return; }
-    const t = r.data[0];
-    $('#tprev').innerHTML = `<div class="notice n-ok" style="margin-top:10px">المعلم: <b>${esc(t.full_name)}</b><br>${esc([t.school, t.subject].filter(Boolean).join(' · '))}</div>
-      <button class="btn-block" id="tjoin">✅ نعم، انضم إلى فصله</button>`;
-    $('#tjoin').onclick = async () => {
-      $('#tjoin').disabled = true;
-      const j = await sb.rpc('join_teacher', { p_code: code });
-      if (j.error) { $('#tjoin').disabled = false; return toast(netMsg(j.error)); }
-      try { localStorage.setItem('mlk_hasteacher', '1'); sessionStorage.removeItem('mlk_hwn'); } catch (e) {}
-      toast('تم الانضمام ✔'); route();
-    };
-  };
-  $$('[data-lv]').forEach(b => b.onclick = async () => {
-    if (!confirm('مغادرة فصل هذا المعلم؟ لن تصلك واجباته بعد ذلك.')) return;
-    const r = await sb.from('class_members').delete().eq('teacher_id', b.dataset.lv).eq('student_id', S.user.id);
-    if (r.error) return toast('تعذّرت المغادرة'); try { sessionStorage.removeItem('mlk_hwn'); } catch (e) {} toast('تمت المغادرة'); route();
-  });
-}
-
-/* ---------- الطالب: واجباتي ---------- */
-async function pageHomework() {
-  if (!S.user) { S.after = '#/homework'; return go('#/login'); }
-  if (!isStudent()) return go(isTeacher() ? '#/teacher' : '#/');
-  const list = await q(sb.rpc('my_assignments'));
-  const pend = list.filter(a => !a.done), dn = list.filter(a => a.done);
-  try { sessionStorage.setItem('mlk_hwn', String(pend.length)); } catch (e) {}
-  const row = a => `<a class="row" href="#/hw/${a.id}"><span class="grow"><b>${esc(a.title)}</b><br>
-    <small class="muted">${esc(a.teacher_name)}${a.subject ? ' · ' + esc(a.subject) : ''}</small></span>
-    ${a.done ? '<span class="badge b-green">✅ أنجزت</span>' : dueBadge(a.due_at, false)}</a>`;
-  $app.innerHTML = `
-    <h1>📝 واجباتي</h1>${studentTabs('homework')}
-    ${!list.length ? `<div class="notice n-info">لا توجد واجبات حالياً. إن كان لك معلم فاربط حسابك به من «معلميّ».</div><a class="btn btn-block" style="text-align:center" href="#/teachers">👩‍🏫 معلميّ</a>` : ''}
-    ${pend.length ? `<h2>المطلوبة (${pend.length})</h2><div class="list">${pend.map(row).join('')}</div>` : (list.length ? '<div class="notice n-ok">🎉 أنجزت كل واجباتك!</div>' : '')}
-    ${dn.length ? `<h2>المنجزة</h2><div class="list">${dn.map(row).join('')}</div>` : ''}
-    ${list.length ? '<p style="margin-top:14px"><a href="#/teachers">👩‍🏫 معلميّ</a></p>' : ''}`;
-}
-async function pageHw(id) {
-  if (!S.user) { S.after = '#/hw/' + id; return go('#/login'); }
-  if (!isStudent()) return go('#/');
-  const list = await q(sb.rpc('my_assignments'));
-  const a = list.find(x => x.id === id);
-  if (!a) { $app.innerHTML = '<div class="notice n-bad">هذا الواجب غير متاح.</div><a class="btn btn-light" href="#/homework">رجوع</a>'; return; }
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/homework">واجباتي</a> › ${esc(a.title)}</div>
-    <h1>${esc(a.title)}</h1>
-    <div class="card"><div class="muted">${esc(a.teacher_name)}${a.subject ? ' · ' + esc(a.subject) : ''}</div>
-      <div style="margin:8px 0">${a.body ? nl2br(a.body) : '<span class="muted">لا تعليمات إضافية.</span>'}</div>
-      <div>${a.due_at ? 'الموعد: <b>' + fmtDT(a.due_at) + '</b> ' : ''}${dueBadge(a.due_at, a.done)}</div></div>
-    ${a.done ? `<div class="notice n-ok">✅ سلّمت هذا الواجب في ${fmtDT(a.done_at)}</div>` : ''}
-    <label>ملاحظة للمعلم (اختياري)</label>
-    <textarea id="nt" maxlength="1000" style="min-height:80px" placeholder="مثال: أنجزت التمارين 1 و2 و3">${esc(a.note)}</textarea>
-    <button class="btn-block" id="hdo" style="margin-top:12px">${a.done ? '💾 تحديث الملاحظة' : '✅ أنجزت الواجب'}</button>
-    ${a.done ? '<button class="btn-line btn-block" id="hundo" style="margin-top:8px">↩️ إلغاء الإنجاز</button>' : ''}`;
-  $('#hdo').onclick = async () => {
-    $('#hdo').disabled = true;
-    const r = await sb.rpc('submit_assignment', { p_assignment: id, p_note: $('#nt').value.trim() });
-    if (r.error) { $('#hdo').disabled = false; return toast(netMsg(r.error)); }
-    try { sessionStorage.removeItem('mlk_hwn'); } catch (e) {}
-    toast('تم تسليم الواجب ✔'); go('#/homework');
-  };
-  $('#hundo')?.addEventListener('click', async () => {
-    const r = await sb.rpc('undo_assignment', { p_assignment: id });
-    if (r.error) return toast(netMsg(r.error));
-    try { sessionStorage.removeItem('mlk_hwn'); } catch (e) {} toast('أُلغي الإنجاز'); route();
-  });
-}
-// شارة عدد الواجبات المطلوبة في الصفحة الرئيسية (مخزّنة مؤقتاً لتخفيف الطلبات)
-async function hwBadge() {
-  const el = $('#hwn'); if (!el || OFF.isOffline()) return;
-  try {
-    if (localStorage.getItem('mlk_hasteacher') !== '1') return;
-    let n = sessionStorage.getItem('mlk_hwn');
-    if (n === null) { const l = await q(sb.rpc('my_assignments')); n = String(l.filter(a => !a.done).length); sessionStorage.setItem('mlk_hwn', n); }
-    if (+n > 0) { el.textContent = n; el.style.display = 'inline-block'; }
-    const el2 = $('#tsn');
-    if (el2) {
-      let m = sessionStorage.getItem('mlk_tsn');
-      if (m === null) { const l = await q(sb.rpc('my_tests')); m = String(l.filter(a => a.status === 'open' && !a.submitted).length); sessionStorage.setItem('mlk_tsn', m); }
-      if (+m > 0) { el2.textContent = m; el2.style.display = 'inline-block'; }
-    }
-  } catch (e) {}
-}
-
-/* =====================================================================
-   الاختبارات والتمارين + الجدول الأسبوعي
-   ===================================================================== */
-const DAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const PKINDS = { lesson: ['📖', 'درس'], memo: ['🧠', 'محفوظات'], exercise: ['✏️', 'تمرين'], test: ['📝', 'اختبار'], other: ['📌', 'أخرى'] };
-const OLET = ['أ', 'ب', 'ج', 'د', 'هـ'];
-const p2 = n => String(n).padStart(2, '0');
-const dkey = d => { const x = new Date(d); return x.getFullYear() + '-' + p2(x.getMonth() + 1) + '-' + p2(x.getDate()); };
-const parseD = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const weekStart = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return addDays(x, -x.getDay()); };
-const dShort = d => d.toLocaleDateString('ar-u-nu-latn', { day: 'numeric', month: 'long' });
-const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ':' + p2(m) : m) + ':' + p2(s % 60); };
-const testStatus = t => { const n = Date.now(); return n < new Date(t.opens_at) ? 'upcoming' : n < new Date(t.closes_at) ? 'open' : 'closed'; };
-const kindName = k => k === 'exercise' ? 'تمرين' : 'اختبار';
-const kindIcon = k => k === 'exercise' ? '✏️' : '📝';
-const dropSess = k => { try { sessionStorage.removeItem(k); } catch (e) {} };
-
-/* ---------- محلل الأسئلة من نص ملصوق ---------- */
-const OPT_IDX = { 'أ': 0, 'ا': 0, 'إ': 0, 'a': 0, 'ب': 1, 'b': 1, 'ج': 2, 'c': 2, 'د': 3, 'd': 3, 'ه': 4, 'هـ': 4, 'e': 4 };
-function parseQuestions(text) {
-  const RQ = /^\s*(?:(?:سؤال|س)\s*\d*\s*[:.\-)ـ]|\d+\s*[.)\-ـ:])\s*(.*)$/;
-  const RO = /^\s*(هـ|[أاإبجدهabcdeABCDE])\s*[).\-:ـ]\s*(.*)$/;
-  const RA = /^\s*(?:الجواب الصحيح|الإجابة الصحيحة|الجواب|الإجابة|الاجابة|الحل|answer)\s*[:：\-]\s*(.*)$/i;
-  const RE = /^\s*(?:الشرح|شرح|التعليل|تعليل|التوضيح|توضيح)\s*[:：\-]\s*(.*)$/;
-  const list = []; let cur = null, field = '';
-  const start = t => { cur = { q: t, options: [], ans: null, explain: '' }; list.push(cur); field = 'q'; };
-  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
-    const ln = raw.trim(); if (!ln) continue; let m;
-    if ((m = ln.match(RA))) { if (cur) { cur.ans = m[1].trim(); field = 'ans'; } continue; }
-    if ((m = ln.match(RE))) { if (cur) { cur.explain = m[1].trim(); field = 'explain'; } continue; }
-    if (cur && (m = ln.match(RO))) { cur.options.push(m[2].trim()); field = 'opt'; continue; }
-    if ((m = ln.match(RQ))) { start(m[1].trim()); continue; }
-    if (!cur || field === 'ans' || (field === 'explain' && cur.ans !== null)) { start(ln); continue; }
-    if (field === 'opt') cur.options[cur.options.length - 1] += ' ' + ln;
-    else if (field === 'explain') cur.explain += ' ' + ln;
-    else cur.q += ' ' + ln;
-  }
-  const qs = [], errs = [];
-  list.forEach((c, i) => {
-    const n = i + 1, a = (c.ans || '').trim();
-    let idx = -1;
-    if (a) {
-      const first = a.split(/[\s).\-:]/)[0];
-      if (first && OPT_IDX[first.toLowerCase()] !== undefined) idx = OPT_IDX[first.toLowerCase()];
-      else if (/^[1-5]$/.test(first)) idx = +first - 1;
-      else idx = c.options.findIndex(o => o === a);
-    }
-    if (!c.q) errs.push(`السؤال ${n}: نص السؤال فارغ`);
-    else if (c.options.length < 2) errs.push(`السؤال ${n}: يلزم خياران على الأقل`);
-    else if (c.options.length > 5) errs.push(`السؤال ${n}: الحد الأقصى 5 خيارات`);
-    else if (idx < 0 || idx >= c.options.length) errs.push(`السؤال ${n}: لم أفهم «الجواب»، اكتب مثلاً «الجواب: ب»`);
-    else qs.push({ q: c.q, options: c.options, correct: idx, explain: c.explain });
-  });
-  return { qs, errs };
-}
-
-/* ---------- المعلم: إنشاء اختبار ---------- */
-async function pageTTNew() {
-  if (!S.user) { S.after = '#/ttnew'; return go('#/login'); }
-  if (!isTeacher() || S.profile.teacher_status !== 'approved') return go('#/teacher');
-  const D = { kind: 'exam', title: '', ins: '', dur: '', qs: [] };
-  try { Object.assign(D, JSON.parse(localStorage.getItem('mlk_tdraft') || '{}')); } catch (e) {}
-  if (!Array.isArray(D.qs)) D.qs = [];
-  let openMode = 'now', closeMin = 1440, editing = false, nOpt = 4;
-  const save = () => {
-    D.title = $('#tt').value; D.ins = $('#ti').value; D.dur = $('#td').value;
-    try { localStorage.setItem('mlk_tdraft', JSON.stringify(D)); } catch (e) {}
-  };
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › اختبار جديد</div>
-    <h1>📝 اختبار / تمرين جديد</h1>
-    <div class="card">
-      <div style="display:flex;gap:8px"><button type="button" class="btn-sm" id="kx" style="flex:1">📝 اختبار</button><button type="button" class="btn-sm" id="ke" style="flex:1">✏️ تمرين</button></div>
-      <label>العنوان</label><input type="text" id="tt" maxlength="120" placeholder="مثال: اختبار الفصل الأول في الحساب">
-      <label>تعليمات للتلاميذ (اختياري)</label><textarea id="ti" maxlength="2000" style="min-height:70px"></textarea>
-      <label>مدة الحل بالدقائق <small class="muted">(فارغة = حتى وقت الإغلاق)</small></label>
-      <input type="number" id="td" min="1" max="300" inputmode="numeric" placeholder="مثال: 30">
-      <label>يفتح</label>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn-sm" data-o="now">الآن</button><button type="button" class="btn-sm" data-o="at">في وقت محدد</button></div>
-      <input type="datetime-local" id="to" style="display:none;margin-top:8px;width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">
-      <label>يغلق <small class="muted">(بعدها تظهر النتائج والحل)</small></label>
-      <div style="display:flex;gap:6px;flex-wrap:wrap" id="cmins">
-        <button type="button" class="btn-sm" data-c="60">بعد ساعة</button><button type="button" class="btn-sm" data-c="180">3 ساعات</button>
-        <button type="button" class="btn-sm" data-c="1440">يوم</button><button type="button" class="btn-sm" data-c="4320">3 أيام</button>
-        <button type="button" class="btn-sm" data-c="10080">أسبوع</button><button type="button" class="btn-sm" data-c="at">وقت محدد</button></div>
-      <input type="datetime-local" id="tc" style="display:none;margin-top:8px;width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff">
-    </div>
-    <h2>الأسئلة (<span id="qn">0</span>)</h2>
-    <div id="ql"></div>
-    <div class="card" style="margin-top:10px">
-      <div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="btn-sm" id="m1" style="flex:1">✍️ سؤالاً سؤالاً</button><button type="button" class="btn-sm" id="m2" style="flex:1">📋 لصق عدة أسئلة</button></div>
-      <div id="p1">
-        <textarea id="mq" style="min-height:70px" placeholder="نص السؤال"></textarea>
-        <div id="mo"></div>
-        <button type="button" class="btn-line btn-sm" id="mmore">＋ خيار آخر</button>
-        <input type="text" id="mx" maxlength="1000" placeholder="شرح الإجابة (اختياري، يظهر بعد انتهاء الوقت)" style="margin-top:8px">
-        <button type="button" class="btn-block" id="madd" style="margin-top:10px">إضافة السؤال</button>
-        <div class="muted small" style="margin-top:6px">اضغط الدائرة بجانب الخيار الصحيح.</div>
-      </div>
-      <div id="p2" style="display:none">
-        <textarea id="pt" style="min-height:190px;direction:rtl" placeholder="س: ما عاصمة موريتانيا؟&#10;أ) نواكشوط&#10;ب) نواذيبو&#10;ج) أطار&#10;الجواب: أ&#10;شرح: نواكشوط هي العاصمة&#10;&#10;س: السؤال الثاني؟&#10;أ) ...&#10;ب) ...&#10;الجواب: ب"></textarea>
-        <button type="button" class="btn-block" id="pgo" style="margin-top:10px">تحويل إلى أسئلة</button>
-        <div id="perr"></div>
-        <div class="muted small" style="margin-top:6px">اكتب أسئلتك في ملاحظات هاتفك بهذا الشكل ثم الصقها هنا دفعة واحدة. بين السؤال والآخر سطر فارغ.</div>
-      </div>
-    </div>
-    <button class="btn-block" id="pub" style="margin-top:16px">🚀 نشر لتلاميذي</button>
-    <div class="notice n-info" style="margin-top:12px">🔒 الحل يبقى مخفياً عن التلاميذ وأولياء الأمور حتى ينتهي وقت الاختبار، ثم يظهر لهم مع درجتهم، وتظهر لك النتائج مرتبة.</div>`;
-  const setSeg = (btns, on) => btns.forEach(([el, k]) => { el.className = 'btn-sm' + (k === on ? '' : ' btn-line'); });
-  const refreshSeg = () => {
-    setSeg([[$('#kx'), 'exam'], [$('#ke'), 'exercise']], D.kind);
-    $$('[data-o]').forEach(b => b.className = 'btn-sm' + (b.dataset.o === openMode ? '' : ' btn-line'));
-    $('#to').style.display = openMode === 'at' ? 'block' : 'none';
-    $$('[data-c]').forEach(b => b.className = 'btn-sm' + ((b.dataset.c === 'at' ? closeMin === 'at' : +b.dataset.c === closeMin) ? '' : ' btn-line'));
-    $('#tc').style.display = closeMin === 'at' ? 'block' : 'none';
-  };
-  $('#tt').value = D.title; $('#ti').value = D.ins; $('#td').value = D.dur;
-  $('#kx').onclick = () => { D.kind = 'exam'; refreshSeg(); save(); };
-  $('#ke').onclick = () => { D.kind = 'exercise'; refreshSeg(); save(); };
-  $$('[data-o]').forEach(b => b.onclick = () => { openMode = b.dataset.o; refreshSeg(); });
-  $$('[data-c]').forEach(b => b.onclick = () => { closeMin = b.dataset.c === 'at' ? 'at' : +b.dataset.c; refreshSeg(); });
-  ['#tt', '#ti', '#td'].forEach(s => $(s).addEventListener('input', save));
-  const lt = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  $('#to').value = lt(new Date(Date.now() + 36e5)); $('#tc').value = lt(new Date(Date.now() + 864e5));
-  refreshSeg();
-
-  const optRows = () => {
-    const keep = $$('.oi').map(i => i.value), ck = document.querySelector('input[name=mc]:checked')?.value;
-    $('#mo').innerHTML = Array.from({ length: nOpt }, (_, i) => `<div class="opt"><input type="radio" name="mc" value="${i}" ${ck == i ? 'checked' : ''}><input type="text" class="oi" maxlength="300" placeholder="الخيار ${OLET[i]}" value="${esc(keep[i] || '')}"></div>`).join('');
-    $('#mmore').style.display = nOpt >= 5 ? 'none' : '';
-  };
-  optRows();
-  $('#mmore').onclick = () => { nOpt = Math.min(5, nOpt + 1); optRows(); };
-  const mode = m => { $('#p1').style.display = m === 1 ? '' : 'none'; $('#p2').style.display = m === 2 ? '' : 'none'; setSeg([[$('#m1'), 1], [$('#m2'), 2]], m); };
-  $('#m1').onclick = () => mode(1); $('#m2').onclick = () => mode(2); mode(1);
-
-  const renderQs = () => {
-    $('#qn').textContent = D.qs.length;
-    $('#ql').innerHTML = D.qs.length ? D.qs.map((x, i) => `
-      <div class="card" style="margin:0 0 8px"><div style="display:flex;gap:8px;align-items:flex-start"><b style="flex:1">${i + 1}. ${esc(x.q)}</b>
-        <button class="btn-line btn-sm" data-ed="${i}">✏️</button><button class="btn-red btn-sm" data-dl="${i}">🗑️</button></div>
-        ${x.options.map((o, j) => `<div style="padding:3px 0;${j === x.correct ? 'color:var(--green-d);font-weight:700' : ''}">${j === x.correct ? '✅' : '▫️'} ${OLET[j]}) ${esc(o)}</div>`).join('')}
-        ${x.explain ? `<div class="muted small">💡 ${esc(x.explain)}</div>` : ''}</div>`).join('')
-      : '<div class="notice n-info">لم تضف أسئلة بعد.</div>';
-    $$('[data-dl]').forEach(b => b.onclick = () => { D.qs.splice(+b.dataset.dl, 1); save(); renderQs(); });
-    $$('[data-ed]').forEach(b => b.onclick = () => {
-      const x = D.qs.splice(+b.dataset.ed, 1)[0]; save(); renderQs(); mode(1);
-      nOpt = Math.max(2, x.options.length); $('#mq').value = x.q; $('#mx').value = x.explain || '';
-      optRows(); $$('.oi').forEach((i, k) => i.value = x.options[k] || '');
-      const r = document.querySelector(`input[name=mc][value="${x.correct}"]`); if (r) r.checked = true;
-      $('#mq').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-  };
-  renderQs();
-  $('#madd').onclick = () => {
-    const qt = $('#mq').value.trim(), ck = document.querySelector('input[name=mc]:checked');
-    if (!qt) return toast('اكتب نص السؤال');
-    const vals = $$('.oi').map(i => i.value.trim());
-    if (!ck) return toast('حدّد الإجابة الصحيحة بالدائرة');
-    if (!vals[+ck.value]) return toast('الخيار الصحيح فارغ');
-    const options = [], map = {}; vals.forEach((v, i) => { if (v) { map[i] = options.length; options.push(v); } });
-    if (options.length < 2) return toast('اكتب خيارين على الأقل');
-    D.qs.push({ q: qt, options, correct: map[+ck.value], explain: $('#mx').value.trim() });
-    if (D.qs.length > 60) { D.qs.pop(); return toast('الحد الأقصى 60 سؤالاً'); }
-    save(); renderQs(); $('#mq').value = ''; $('#mx').value = ''; $$('.oi').forEach(i => i.value = ''); ck.checked = false; toast('أُضيف السؤال ✔');
-  };
-  $('#pgo').onclick = () => {
-    const { qs, errs } = parseQuestions($('#pt').value);
-    if (qs.length) { D.qs.push(...qs); if (D.qs.length > 60) D.qs.length = 60; save(); renderQs(); }
-    $('#perr').innerHTML = (qs.length ? `<div class="notice n-ok" style="margin-top:10px">✔ أُضيف ${qs.length} سؤالاً</div>` : '') +
-      (errs.length ? `<div class="notice n-warn" style="margin-top:10px">لم يُضَف:<br>${errs.map(esc).join('<br>')}</div>` : '') +
-      (!qs.length && !errs.length ? '<div class="notice n-warn" style="margin-top:10px">لم أجد أسئلة في النص.</div>' : '');
-    if (qs.length && !errs.length) $('#pt').value = '';
-  };
-  $('#pub').onclick = async () => {
-    save();
-    const title = D.title.trim(); if (!title) return toast('اكتب عنوان الاختبار');
-    if (!D.qs.length) return toast('أضف سؤالاً واحداً على الأقل');
-    const body = { p_kind: D.kind, p_title: title, p_instructions: D.ins.trim(), p_duration: D.dur ? +D.dur : null, p_questions: D.qs, p_opens: null, p_closes: null, p_close_in_min: null };
-    if (openMode === 'at') { if (!$('#to').value) return toast('حدّد وقت الفتح'); body.p_opens = new Date($('#to').value).toISOString(); }
-    if (closeMin === 'at') { if (!$('#tc').value) return toast('حدّد وقت الإغلاق'); body.p_closes = new Date($('#tc').value).toISOString(); } else body.p_close_in_min = closeMin;
-    if (body.p_opens && body.p_closes && body.p_closes <= body.p_opens) return toast('وقت الإغلاق يجب أن يكون بعد الفتح');
-    if (D.dur && closeMin !== 'at' && closeMin < +D.dur) return toast('مدة الحل أطول من نافذة الاختبار');
-    if (!confirm(`نشر ${kindName(D.kind)} «${title}» بـ ${D.qs.length} سؤالاً؟\nلا يمكن تعديل الأسئلة بعد النشر.`)) return;
-    $('#pub').disabled = true;
-    const r = await sb.rpc('create_test', body);
-    if (r.error) { $('#pub').disabled = false; return toast('تعذّر النشر: ' + netMsg(r.error)); }
-    try { localStorage.removeItem('mlk_tdraft'); } catch (e) {}
-    toast('تم النشر ✔'); go('#/ttest/' + r.data);
-  };
-}
-
-/* ---------- المعلم: نتائج اختبار ---------- */
-async function pageTTest(id) {
-  if (!S.user) { S.after = '#/ttest/' + id; return go('#/login'); }
-  if (!isTeacher()) return go('#/');
-  const [r, tq] = await Promise.all([q(sb.rpc('test_results', { p_test: id })), q(sb.rpc('teacher_test_questions', { p_test: id }))]);
-  const st = r.students || [], closed = r.closed, st0 = testStatus(r);
-  const fin = st.filter(s => s.score !== null && s.score !== undefined);
-  const sub = st.filter(s => s.state === 'done' || s.state === 'timeout').length;
-  const pc = s => r.q_count ? Math.round(s.score * 100 / r.q_count) : 0;
-  const medal = k => k === 1 ? '🥇' : k === 2 ? '🥈' : k === 3 ? '🥉' : k;
-  const avg = fin.length ? Math.round(fin.reduce((a, s) => a + pc(s), 0) / fin.length) : 0;
-  const stBadge = s => s.state === 'done' ? '<span class="badge b-green">سلّم</span>' : s.state === 'timeout' ? '<span class="badge b-amber">انتهى وقته</span>' : s.state === 'working' ? '<span class="badge b-amber">يحل الآن</span>' : '<span class="badge b-gray">لم يبدأ</span>';
-  const textRes = () => `📊 نتائج ${kindName(r.kind)} «${r.title}»\n` + fin.map(s => `${s.rank <= 3 ? ['', '🥇', '🥈', '🥉'][s.rank] : s.rank + '.'} ${s.full_name}: ${s.score}/${r.q_count} (${pc(s)}%)`).join('\n') + `\n\nالمتوسط العام: ${avg}%`;
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › ${kindName(r.kind)}</div>
-    <h1>${kindIcon(r.kind)} ${esc(r.title)}</h1>
-    <div class="card"><div class="muted">${r.q_count} سؤالاً${r.duration_min ? ' · مدة الحل ' + r.duration_min + ' دقيقة' : ''}</div>
-      <div>${st0 === 'upcoming' ? '⏳ يبدأ ' + fmtDT(r.opens_at) : closed ? '🔒 انتهى ' + fmtDT(r.closes_at) : '🟢 مفتوح حتى ' + fmtDT(r.closes_at)}</div>
-      ${r.instructions ? `<div style="margin-top:8px">${nl2br(r.instructions)}</div>` : ''}</div>
-    ${!closed ? `
-      <div class="notice n-info">🔒 النتائج والترتيب تظهر لك بعد انتهاء الوقت، والحل مخفي عن التلاميذ حتى ذلك الحين.<br>سلّم حتى الآن: <b>${sub}</b> من ${st.length}.</div>
-      <div style="display:flex;gap:8px;margin:10px 0"><button class="btn-light" style="flex:1" id="tclose">⏹️ إنهاء الآن</button><button class="btn-light" style="flex:1" id="text">⏱️ تمديد ساعة</button></div>
-      ${st.length ? `<div class="list">${st.map(s => `<div class="row"><b class="grow" style="flex:1">${esc(s.full_name || 'تلميذ')}</b>${stBadge(s)}</div>`).join('')}</div>` : '<div class="notice n-info">لا يوجد تلاميذ في فصلك بعد.</div>'}`
-    : `
-      <div style="display:flex;gap:8px;margin:12px 0">
-        <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${avg}%</div><div class="muted small">المتوسط</div></div>
-        <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${fin.length ? Math.max(...fin.map(pc)) : 0}%</div><div class="muted small">الأعلى</div></div>
-        <div class="card" style="flex:1;text-align:center;margin:0"><div style="font-size:26px;font-weight:800">${sub}<small class="muted" style="font-size:14px"> / ${st.length}</small></div><div class="muted small">شاركوا</div></div></div>
-      <h2>🏆 الترتيب</h2>
-      ${st.length ? `<div class="list">${st.map(s => s.score === null || s.score === undefined ? `
-        <div class="row" style="opacity:.75"><span style="min-width:30px;text-align:center">—</span><b class="grow" style="flex:1">${esc(s.full_name || 'تلميذ')}</b><span class="badge b-red">لم يحلّ</span></div>` : `
-        <div class="row"><span style="min-width:30px;text-align:center;font-size:${s.rank <= 3 ? 22 : 16}px;font-weight:800">${medal(s.rank)}</span>
-          <span class="grow" style="flex:1"><b>${esc(s.full_name || 'تلميذ')}</b><br><small class="muted">${s.secs != null ? '⏱ ' + mmss(s.secs) : 'انتهى وقته دون تسليم'}</small></span>
-          <span class="badge ${pc(s) >= 80 ? 'b-green' : pc(s) >= 50 ? 'b-amber' : 'b-red'}">${s.score}/${r.q_count} · ${pc(s)}%</span></div>`).join('')}</div>
-      <button class="btn-light btn-block" id="tcopy" style="margin-top:10px">📋 نسخ النتائج لإرسالها</button>` : '<div class="notice n-info">لا يوجد تلاميذ في فصلك.</div>'}
-      <h2>📊 تحليل الأسئلة</h2>
-      <div class="list">${(r.questions || []).map(x => { const p = x.attempts ? Math.round(x.right * 100 / x.attempts) : 0; return `
-        <div class="card" style="margin:0"><div>${x.pos}. ${esc(x.q)}</div>
-          <div style="height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0 4px"><div style="height:100%;width:${p}%;background:${p >= 70 ? 'var(--green)' : p >= 40 ? 'var(--amber)' : 'var(--red)'}"></div></div>
-          <div class="muted small">أجاب ${x.right} من ${x.attempts} بشكل صحيح (${p}%)${x.attempts && p < 40 ? ' · ⚠️ سؤال صعب، يستحق إعادة الشرح' : ''}</div></div>`; }).join('')}</div>`}
-    <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">🔑 الأسئلة والإجابات الصحيحة (لك وحدك)</summary>
-      ${tq.map(x => `<div class="card" style="margin:8px 0 0"><b>${x.pos}. ${esc(x.q)}</b>${x.options.map((o, j) => `<div style="padding:2px 0;${j === x.correct ? 'color:var(--green-d);font-weight:700' : ''}">${j === x.correct ? '✅' : '▫️'} ${OLET[j]}) ${esc(o)}</div>`).join('')}${x.explain ? `<div class="muted small">💡 ${esc(x.explain)}</div>` : ''}</div>`).join('')}</details>
-    <button class="btn-red btn-block" id="tdel" style="margin-top:18px">🗑️ حذف هذا ${kindName(r.kind)} ونتائجه</button>`;
-  $('#tcopy')?.addEventListener('click', () => copyText(textRes()));
-  $('#tclose')?.addEventListener('click', async () => {
-    if (!confirm('إنهاء الاختبار الآن؟ سيتوقف التلاميذ عن الحل وتظهر النتائج.')) return;
-    const x = await sb.rpc('set_test_close', { p_test: id, p_closes: new Date().toISOString() });
-    if (x.error) return toast(netMsg(x.error)); toast('تم الإنهاء'); route();
-  });
-  $('#text')?.addEventListener('click', async () => {
-    const x = await sb.rpc('set_test_close', { p_test: id, p_closes: new Date(new Date(r.closes_at).getTime() + 36e5).toISOString() });
-    if (x.error) return toast(netMsg(x.error)); toast('تم التمديد ساعة'); route();
-  });
-  $('#tdel').onclick = async () => {
-    if (!confirm('حذف نهائي للأسئلة والنتائج؟')) return;
-    const x = await sb.from('tests').delete().eq('id', id);
-    if (x.error) return toast('تعذّر الحذف'); toast('تم الحذف'); go('#/teacher');
-  };
-}
-
-/* ---------- المعلم: الجدول الأسبوعي ---------- */
-async function pageTPlan(d) {
-  if (!S.user) { S.after = '#/tplan'; return go('#/login'); }
-  if (!isTeacher() || S.profile.teacher_status !== 'approved') return go('#/teacher');
-  const ws = weekStart(d ? parseD(d) : new Date()), we = addDays(ws, 6);
-  let items = await q(sb.rpc('teacher_plan', { p_from: dkey(ws), p_to: dkey(we) }));
-  let openDay = null, kind = 'lesson', subj = S.profile.teacher_subject || '';
-  const today = dkey(new Date());
-  const waText = () => `📅 جدول الأسبوع (${dShort(ws)} – ${dShort(we)})\n${S.profile.full_name}${subj ? ' · ' + subj : ''}\n` +
-    Array.from({ length: 7 }, (_, i) => { const k = dkey(addDays(ws, i)), it = items.filter(x => x.on_date === k); return it.length ? `\n▪️ ${DAYS_AR[i]}\n` + it.map(x => `${PKINDS[x.kind][0]} ${PKINDS[x.kind][1]}${x.subject ? ' (' + x.subject + ')' : ''}: ${x.title}${x.note ? ' — ' + x.note : ''}`).join('\n') : ''; }).join('');
-  const render = () => {
-    $app.innerHTML = `
-      <div class="crumbs"><a href="#/teacher">لوحة المعلم</a> › جدول الأسبوع</div>
-      <h1>📅 جدول الأسبوع</h1>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-        <a class="btn btn-light btn-sm" href="#/tplan/${dkey(addDays(ws, -7))}">→ السابق</a>
-        <b style="flex:1;text-align:center">${dShort(ws)} – ${dShort(we)}</b>
-        <a class="btn btn-light btn-sm" href="#/tplan/${dkey(addDays(ws, 7))}">التالي ←</a></div>
-      <div class="muted small" style="text-align:center;margin-bottom:8px">يراه التلاميذ وأولياء الأمور في تطبيقهم ضمن «الجدول».</div>
-      ${Array.from({ length: 7 }, (_, i) => {
-        const dt = addDays(ws, i), k = dkey(dt), it = items.filter(x => x.on_date === k);
-        return `<div class="card" style="margin:0 0 8px;${k === today ? 'border-color:var(--green)' : ''}">
-          <div style="display:flex;align-items:center"><b style="flex:1">${DAYS_AR[i]} <span class="muted" style="font-weight:400">${dShort(dt)}</span>${k === today ? ' <span class="badge b-green">اليوم</span>' : ''}</b>
-            <button class="btn-light btn-sm" data-add="${k}">${openDay === k ? '✕' : '＋ إضافة'}</button></div>
-          ${it.map(x => `<div style="display:flex;gap:8px;padding:7px 0;border-top:1px dashed var(--line)"><span>${PKINDS[x.kind][0]}</span>
-            <span style="flex:1"><b>${esc(x.title)}</b>${x.subject ? ' <span class="muted">· ' + esc(x.subject) + '</span>' : ''}<br><small class="muted">${PKINDS[x.kind][1]}</small>${x.note ? '<br><small>' + esc(x.note) + '</small>' : ''}</span>
-            <button class="btn-red btn-sm" data-del="${x.id}">✕</button></div>`).join('')}
-          ${openDay === k ? `<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">
-            <div style="display:flex;gap:5px;flex-wrap:wrap">${Object.entries(PKINDS).map(([kk, v]) => `<button type="button" class="btn-sm ${kk === kind ? '' : 'btn-line'}" data-k="${kk}">${v[0]} ${v[1]}</button>`).join('')}</div>
-            <input type="text" id="psub" maxlength="60" placeholder="المادة (اختياري)" value="${esc(subj)}" style="margin-top:8px">
-            <input type="text" id="ptit" maxlength="150" placeholder="${kind === 'memo' ? 'مثال: سورة الملك من الآية 1 إلى 10' : kind === 'lesson' ? 'مثال: درس الكسور العشرية' : 'العنوان'}" style="margin-top:8px">
-            <textarea id="pnote" maxlength="500" style="min-height:50px;margin-top:8px" placeholder="ملاحظة (اختياري): الصفحة، المطلوب…"></textarea>
-            <button class="btn-block" id="psave" style="margin-top:8px">حفظ</button></div>` : ''}</div>`; }).join('')}
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-        <button class="btn-light" style="flex:1" id="pcopy">📋 نسخ هذا الأسبوع إلى التالي</button>
-        <a class="btn btn-light" style="flex:1" target="_blank" rel="noopener" id="pwa" href="${waLink(waText())}">📲 إرسال عبر واتساب</a></div>`;
-    $$('[data-add]').forEach(b => b.onclick = () => { openDay = openDay === b.dataset.add ? null : b.dataset.add; render(); });
-    $$('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; subj = $('#psub').value; const t = $('#ptit').value, n = $('#pnote').value; render(); $('#ptit').value = t; $('#pnote').value = n; });
-    $$('[data-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('حذف هذا البند؟')) return;
-      const x = await sb.from('plan_items').delete().eq('id', b.dataset.del);
-      if (x.error) return toast('تعذّر الحذف'); items = items.filter(i => i.id !== b.dataset.del); render();
-    });
-    $('#psave')?.addEventListener('click', async () => {
-      const title = $('#ptit').value.trim(); if (!title) return toast('اكتب العنوان');
-      subj = $('#psub').value.trim();
-      $('#psave').disabled = true;
-      const x = await sb.from('plan_items').insert({ teacher_id: S.user.id, on_date: openDay, kind, subject: subj, title, note: $('#pnote').value.trim() });
-      if (x.error) { $('#psave').disabled = false; return toast('تعذّر الحفظ: ' + netMsg(x.error)); }
-      toast('أُضيف ✔'); items = await q(sb.rpc('teacher_plan', { p_from: dkey(ws), p_to: dkey(we) })); render(); $('#ptit')?.focus();
-    });
-    $('#pcopy').onclick = async () => {
-      if (!items.length) return toast('لا يوجد شيء لنسخه');
-      if (!confirm('نسخ بنود هذا الأسبوع إلى الأسبوع التالي؟')) return;
-      const x = await sb.rpc('copy_plan_week', { p_from: dkey(ws) });
-      if (x.error) return toast(netMsg(x.error)); toast('تم النسخ ✔'); go('#/tplan/' + dkey(addDays(ws, 7)));
-    };
-  };
-  render();
-}
-
-/* ---------- الطالب: تبويبات ---------- */
-function studentTabs(a) {
-  return `<div style="display:flex;gap:6px;margin:0 0 14px">${[['homework', '📝 الواجبات'], ['tests', '📋 الاختبارات'], ['plan', '📅 الجدول']].map(([h, t]) =>
-    `<a class="btn ${a === h ? '' : 'btn-light'}" style="flex:1;padding:9px 4px;font-size:15px" href="#/${h}">${t}</a>`).join('')}</div>`;
-}
-
-/* ---------- الطالب: قائمة الاختبارات ---------- */
-async function pageTests() {
-  if (!S.user) { S.after = '#/tests'; return go('#/login'); }
-  if (!isStudent()) return go(isTeacher() ? '#/teacher' : '#/');
-  const list = await q(sb.rpc('my_tests'));
-  const open = list.filter(t => t.status === 'open' && !t.submitted), wait = list.filter(t => t.status === 'open' && t.submitted),
-    up = list.filter(t => t.status === 'upcoming'), cl = list.filter(t => t.status === 'closed');
-  try { sessionStorage.setItem('mlk_tsn', String(open.length)); } catch (e) {}
-  const meta = t => `${esc(t.teacher_name)}${t.subject ? ' · ' + esc(t.subject) : ''} · ${t.q_count} سؤالاً${t.duration_min ? ' · ' + t.duration_min + ' دقيقة' : ''}`;
-  const row = (t, href, badge) => `<a class="row" href="${href}"><span style="font-size:20px">${kindIcon(t.kind)}</span><span class="grow" style="flex:1"><b>${esc(t.title)}</b><br><small class="muted">${meta(t)}</small></span>${badge}</a>`;
-  $app.innerHTML = `
-    <h1>📋 الاختبارات والتمارين</h1>${studentTabs('tests')}
-    ${!list.length ? `<div class="notice n-info">لا توجد اختبارات حالياً. تظهر هنا اختبارات معلميك عند نشرها.</div><a class="btn btn-block" style="text-align:center" href="#/teachers">👩‍🏫 معلميّ</a>` : ''}
-    ${open.length ? `<h2>🟢 مفتوحة الآن</h2><div class="list">${open.map(t => row(t, '#/take/' + t.id, `<span class="badge b-green">${t.started ? 'تابع' : 'ابدأ'}</span>`)).join('')}</div>
-      <div class="muted small" style="margin-top:6px">تنتهي: ${open.map(t => esc(t.title) + ' ← ' + fmtDT(t.closes_at)).join(' · ')}</div>` : ''}
-    ${wait.length ? `<h2>✅ سلّمت وتنتظر النتيجة</h2><div class="list">${wait.map(t => row(t, '#/tests', `<span class="badge b-gray">تظهر ${fmtDT(t.closes_at)}</span>`)).join('')}</div>` : ''}
-    ${up.length ? `<h2>⏳ قادمة</h2><div class="list">${up.map(t => row(t, '#/tests', `<span class="badge b-amber">${fmtDT(t.opens_at)}</span>`)).join('')}</div>` : ''}
-    ${cl.length ? `<h2>🔒 منتهية</h2><div class="list">${cl.map(t => row(t, '#/trev/' + t.id, t.started ? `<span class="badge ${t.q_count && t.score / t.q_count >= .5 ? 'b-green' : 'b-red'}">${t.score}/${t.q_count}</span>` : '<span class="badge b-gray">لم تحلّ</span>')).join('')}</div>` : ''}`;
-}
-
-/* ---------- الطالب: حل اختبار ---------- */
-async function pageTake(id) {
-  if (!S.user) { S.after = '#/take/' + id; return go('#/login'); }
-  if (!isStudent()) return go('#/');
-  if (OFF.isOffline()) { $app.innerHTML = '<div class="notice n-warn">تحتاج اتصالاً بالإنترنت لحل الاختبار.</div><a class="btn btn-light" href="#/tests">رجوع</a>'; return; }
-  let t;
-  try { t = await q(sb.rpc('test_start', { p_test: id })); }
-  catch (e) { $app.innerHTML = `<div class="crumbs"><a href="#/tests">الاختبارات</a></div><div class="notice n-warn">${esc(netMsg(e))}</div>`; return; }
-  const n = t.questions.length, ans = Array.from({ length: n }, (_, i) => (Array.isArray(t.answers) && Number.isInteger(t.answers[i])) ? t.answers[i] : null);
-  let left0 = new Date(t.deadline) - new Date(t.now); const t0 = performance.now();
-  let finished = false, tmr = null, sv = null;
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/tests">الاختبارات</a> › ${esc(t.title)}</div>
-    <div id="tbar" style="position:sticky;top:58px;z-index:9;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 6px rgba(0,0,0,.06)">
-      <b id="tprog">0 / ${n}</b><b id="tmr" dir="ltr" style="font-size:20px">--:--</b></div>
-    ${t.instructions ? `<div class="card" style="margin-top:10px">${nl2br(t.instructions)}</div>` : ''}
-    <div id="tqs">${t.questions.map((x, i) => `
-      <div class="card" style="margin-top:10px"><b>${i + 1}. ${esc(x.q)}</b>
-        ${x.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${ans[i] === j ? 'checked' : ''}><span>${OLET[j]}) ${esc(o)}</span></label>`).join('')}</div>`).join('')}</div>
-    <button class="btn-block" id="tsub" style="margin:16px 0">✅ تسليم الإجابات</button>`;
-  const prog = () => { $('#tprog').textContent = ans.filter(x => x !== null).length + ' / ' + n; };
-  prog();
-  const persist = () => { clearTimeout(sv); sv = setTimeout(() => sb.rpc('test_save', { p_test: id, p_answers: ans }).then(() => {}, () => {}), 700); };
-  $$('#tqs input').forEach(inp => inp.onchange = () => { ans[+inp.name.slice(1)] = +inp.value; prog(); persist(); });
-  const finish = async auto => {
-    if (finished) return;
-    const miss = ans.filter(x => x === null).length;
-    if (!auto && !confirm(miss ? `بقيت ${miss} أسئلة بلا إجابة. هل تسلّم الآن؟` : 'تسليم الإجابات الآن؟ لا يمكن التعديل بعد التسليم.')) return;
-    finished = true; clearInterval(tmr); clearTimeout(sv); $('#tsub').disabled = true;
-    const send = async () => {
-      const r = await sb.rpc('test_submit', { p_test: id, p_answers: ans });
-      if (r.error) {
-        $app.innerHTML = `<div class="notice n-bad">تعذّر التسليم: ${esc(netMsg(r.error))}</div><button class="btn-block" id="tretry">🔁 أعد المحاولة</button>`;
-        $('#tretry').onclick = send; return;
-      }
-      dropSess('mlk_tsn');
-      $app.innerHTML = `<div class="card" style="text-align:center"><div style="font-size:46px">✅</div><h2 style="margin:6px 0">${auto ? 'انتهى الوقت وسُلّمت إجاباتك' : 'تم تسليم إجاباتك'}</h2>
-        <div class="muted">🔒 تظهر النتيجة والحل بعد انتهاء وقت الاختبار (${fmtDT(t.closes_at || t.deadline)}).</div></div>
-        <a class="btn btn-block" style="text-align:center;margin-top:12px" href="#/tests">رجوع إلى الاختبارات</a>`;
-    };
-    await send();
-  };
-  $('#tsub').onclick = () => finish(false);
-  const tick = () => {
-    if (!location.hash.startsWith('#/take/' + id)) { clearInterval(tmr); return; }
-    const left = left0 - (performance.now() - t0), el = $('#tmr'); if (!el) return clearInterval(tmr);
-    el.textContent = mmss(left / 1000); el.style.color = left < 60000 ? 'var(--red)' : '';
-    if (left <= 0) finish(true);
-  };
-  tmr = setInterval(tick, 1000); tick();
-}
-
-/* ---------- الطالب: مراجعة بعد الانتهاء ---------- */
-async function pageTRev(id) {
-  if (!S.user) { S.after = '#/trev/' + id; return go('#/login'); }
-  if (!isStudent()) return go('#/');
-  let r;
-  try { r = await q(sb.rpc('test_review', { p_test: id })); }
-  catch (e) { $app.innerHTML = `<div class="crumbs"><a href="#/tests">الاختبارات</a></div><div class="notice n-warn">${esc(netMsg(e))}</div>`; return; }
-  const pct = r.total ? Math.round(r.score * 100 / r.total) : 0;
-  $app.innerHTML = `
-    <div class="crumbs"><a href="#/tests">الاختبارات</a> › ${esc(r.title)}</div>
-    <h1>${kindIcon(r.kind)} ${esc(r.title)}</h1>
-    <div class="card" style="text-align:center">${r.attempted ? `<div style="font-size:34px;font-weight:800">${r.score} / ${r.total}</div><div><span class="badge ${pct >= 80 ? 'b-green' : pct >= 50 ? 'b-amber' : 'b-red'}">${pct}%</span></div>` : '<div class="muted">لم تشارك في هذا الاختبار</div>'}</div>
-    ${r.questions.map(x => { const mine = Number.isInteger(x.mine) ? x.mine : null, ok = mine === x.correct; return `
-      <div class="card" style="margin-top:10px"><b>${x.pos}. ${esc(x.q)}</b> ${r.attempted ? (ok ? '✅' : mine === null ? '⚪' : '❌') : ''}
-        ${x.options.map((o, j) => `<div class="opt ${j === x.correct ? 'ok' : j === mine ? 'no' : ''}" style="cursor:default"><span>${j === x.correct ? '✔' : j === mine ? '✖' : '▫️'} ${OLET[j]}) ${esc(o)}</span></div>`).join('')}
-        ${x.explain ? `<div class="notice n-info" style="margin-top:6px">💡 ${esc(x.explain)}</div>` : ''}</div>`; }).join('')}`;
-}
-
-/* ---------- الطالب: الجدول الأسبوعي ---------- */
-async function pagePlan(d) {
-  if (!S.user) { S.after = '#/plan'; return go('#/login'); }
-  if (!isStudent()) return go(isTeacher() ? '#/tplan' : '#/');
-  const ws = weekStart(d ? parseD(d) : new Date()), we = addDays(ws, 6), today = dkey(new Date());
-  const rows = await q(sb.rpc('my_plan', { p_from: dkey(ws), p_to: dkey(we) }));
-  $app.innerHTML = `
-    <h1>📅 جدول الأسبوع</h1>${studentTabs('plan')}
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-      <a class="btn btn-light btn-sm" href="#/plan/${dkey(addDays(ws, -7))}">→ السابق</a>
-      <b style="flex:1;text-align:center">${dShort(ws)} – ${dShort(we)}</b>
-      <a class="btn btn-light btn-sm" href="#/plan/${dkey(addDays(ws, 7))}">التالي ←</a></div>
-    ${dkey(weekStart(new Date())) !== dkey(ws) ? '<div style="text-align:center;margin-bottom:8px"><a href="#/plan">↩︎ العودة إلى هذا الأسبوع</a></div>' : ''}
-    ${!rows.length ? '<div class="notice n-info">لم يضع معلموك جدولاً لهذا الأسبوع. إن لم تربط حسابك بمعلم فاربطه من «معلميّ».</div>' : ''}
-    ${Array.from({ length: 7 }, (_, i) => {
-      const dt = addDays(ws, i), k = dkey(dt), it = rows.filter(x => x.on_date === k);
-      return `<div class="card" style="margin:0 0 8px;${k === today ? 'border-color:var(--green);background:var(--green-l)' : it.length ? '' : 'opacity:.65'}">
-        <b>${DAYS_AR[i]} <span class="muted" style="font-weight:400">${dShort(dt)}</span>${k === today ? ' <span class="badge b-green">اليوم</span>' : ''}</b>
-        ${it.length ? it.map(x => `<div style="display:flex;gap:8px;padding:7px 0;border-top:1px dashed var(--line)"><span>${PKINDS[x.kind][0]}</span>
-          <span style="flex:1"><b>${esc(x.title)}</b>${x.item_subject ? ' <span class="muted">· ' + esc(x.item_subject) + '</span>' : ''}<br><small class="muted">${PKINDS[x.kind][1]} · ${esc(x.teacher_name)}</small>${x.note ? '<br><small>' + esc(x.note) + '</small>' : ''}</span></div>`).join('') : '<div class="muted small">—</div>'}</div>`; }).join('')}`;
-}
-
 async function pageRecovery() {
   $app.innerHTML = `<h1>كلمة مرور جديدة</h1><form id="af">
     <label>كلمة المرور الجديدة</label><input type="password" id="pw" required minlength="6" autocomplete="new-password">
