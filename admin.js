@@ -780,6 +780,15 @@ async function admSettings(box) {
     <div class="small muted">اكتب رقم حسابك وطريقة التحويل والمبلغ المطلوب وأي ملاحظة.</div>
     <label>العملة (تظهر بجانب الأسعار)</label>
     <input type="text" id="s_cur" value="${esc(S.settings.currency || '')}">
+    <h3>📢 إعلان داخل التطبيق</h3>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="an_on" style="width:auto" ${S.settings.announce_on === '1' ? 'checked' : ''}> إظهار الإعلان للمستخدمين</label>
+    <label>نص الإعلان</label><textarea id="an_tx" style="min-height:90px" placeholder="مثال: التطبيق مجاني حتى نهاية الشهر! شاركه مع أصدقائك.">${esc(S.settings.announce_text || '')}</textarea>
+    <label>رابط اختياري (يجب أن يبدأ بـ https://)</label><input type="text" id="an_lk" dir="ltr" value="${esc(S.settings.announce_link || '')}" placeholder="https://">
+    <div class="small muted">يظهر في أعلى الصفحات، ويستطيع المستخدم إغلاقه. إذا غيّرت النص يظهر من جديد لمن أغلقه.</div>
+    <h3>📱 حد الحسابات</h3>
+    <label>أقصى عدد حسابات يُنشأ من الهاتف الواحد</label>
+    <input type="number" inputmode="numeric" min="1" id="s_maxdev" value="${esc(S.settings.max_accounts_per_device || '1')}">
+    <div class="small muted">يُحسب بحسب المتصفح على الهاتف، فمن مسح بيانات المتصفح أو استعمل متصفحاً آخر قد يتجاوزه. هذا حدّ عملي للحدّ من التكرار.</div>
     <button class="btn-block" id="s_save" style="margin-top:14px">حفظ الإعدادات</button></div>`;
   const drawItems = () => {
     $('#hitems', box).innerHTML = items.map((it, i) => `<div class="row" style="gap:6px;flex-wrap:wrap" data-i="${i}">
@@ -839,7 +848,12 @@ async function admSettings(box) {
       { key: 'home_mode', value: hm },
       { key: 'home_title', value: $('#h_title', box).value.trim() },
       { key: 'home_items', value: JSON.stringify(items) },
-      { key: 'signup_email', value: $('#s_em', box).value }
+      { key: 'signup_email', value: $('#s_em', box).value },
+      { key: 'announce_on', value: $('#an_on', box).checked ? '1' : '0' },
+      { key: 'announce_text', value: $('#an_tx', box).value.trim() },
+      { key: 'announce_link', value: /^https:\/\//.test($('#an_lk', box).value.trim()) ? $('#an_lk', box).value.trim() : '' },
+      { key: 'announce_id', value: (($('#an_tx', box).value.trim() !== (S.settings.announce_text || '').trim() || ($('#an_on', box).checked && S.settings.announce_on !== '1')) ? String(Date.now()) : String(S.settings.announce_id || '1')) },
+      { key: 'max_accounts_per_device', value: String(Math.max(1, parseInt($('#s_maxdev', box).value) || 1)) }
     ]);
     if (error) return toast('خطأ: ' + error.message);
     await loadSettings(); toast('تم الحفظ ✔');

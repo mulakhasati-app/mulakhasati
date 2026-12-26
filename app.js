@@ -372,6 +372,9 @@ const sb = new Proxy({ from: QB, rpc: RPC }, { get: (t, k) => (k in t ? t[k] : _
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
+const devId = () => { let d = ''; try { d = localStorage.getItem('mlk_dev') || (document.cookie.match(/(?:^|; )mlk_dev=([^;]+)/) || [])[1] || ''; } catch (e) {}
+  if (!d) d = 'd' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('mlk_dev', d); document.cookie = 'mlk_dev=' + d + ';max-age=315360000;path=/;SameSite=Lax'; } catch (e) {} return d; };
 const S = { user: null, profile: null, settings: {}, recovery: false, after: null };
 let deferredInstall = null;
 
@@ -524,7 +527,7 @@ async function route() {
   setProtected(name === 'lesson' || name === 'quiz' || name === 'exam' || name === 'contest');
   window.scrollTo(0, 0);
   $app.innerHTML = '<div class="center muted">جارٍ التحميل…</div>';
-  try { await (routes[name] || pageWelcome)(...parts.slice(1)); addBackBar(name); }
+  try { await (routes[name] || pageWelcome)(...parts.slice(1)); addBackBar(name); showAnn(name); }
   catch (e) {
     console.error(e);
     $app.innerHTML = `<div class="notice n-bad">حدث خطأ: ${esc(e.message || e)}</div><a class="btn btn-light" href="#/">الرئيسية</a>`;
@@ -538,6 +541,16 @@ function addBackBar(name) {
   const href = links.length ? links[links.length - 1].getAttribute('href') : '#/';
   if (!href || href === location.hash) return;
   $app.insertAdjacentHTML('afterbegin', `<a class="backbar" href="${href}" style="display:block;margin:0 0 10px;padding:10px 14px;background:#1f7a56;color:#fff;border-radius:10px;text-decoration:none;font-weight:700;text-align:center">→ رجوع</a>`);
+}
+/* إعلان داخل التطبيق (يكتبه المدير من الإعدادات) */
+function showAnn(name) {
+  const st = S.settings, txt = (st.announce_text || '').trim();
+  if (st.announce_on !== '1' || !txt || !$app || ['quiz', 'exam', 'contest', 'lesson', 'admin'].includes(name)) return;
+  const id = String(st.announce_id || '1'); let seen = ''; try { seen = localStorage.getItem('mlk_ann_seen') || ''; } catch (e) {}
+  if (seen === id) return;
+  const lk = /^https:\/\//.test(st.announce_link || '') ? st.announce_link : '';
+  $app.insertAdjacentHTML('afterbegin', `<div class="notice n-info" id="ann" style="position:relative;padding:14px 38px 14px 14px;border:2px solid #1f7a56;background:#eefaf3;color:#0f4a33"><button type="button" id="annx" aria-label="إغلاق" style="position:absolute;top:6px;left:6px;width:32px;height:32px;padding:0;background:transparent;color:#0f4a33;font-size:20px;border:0">✕</button><div style="white-space:pre-line;font-weight:700;line-height:1.7">📢 ${esc(txt)}</div>${lk ? `<a class="btn btn-sm" style="display:inline-block;margin-top:8px" href="${esc(lk)}" target="_blank" rel="noopener">اعرف المزيد</a>` : ''}</div>`);
+  $('#annx').onclick = () => { try { localStorage.setItem('mlk_ann_seen', id); } catch (e) {} $('#ann').remove(); };
 }
 window.addEventListener('hashchange', route);
 
@@ -1211,6 +1224,8 @@ async function pageAuth(mode = 'login') {
       const btn = e.submitter; btn.disabled = true;
       const name = $('#nm').value.trim();
       if (name.length < 2) { btn.disabled = false; return toast('اكتب اسم الطالب'); }
+      const dev = devId(), lim = Math.max(1, parseInt(S.settings.max_accounts_per_device) || 1);
+      try { const dc = await sb.rpc('device_count', { p_device: dev }); if (!dc.error && Number(dc.data) >= lim) { btn.disabled = false; return toast('تم إنشاء حساب على هذا الهاتف من قبل. ادخل برقم الطالب الخاص بك، أو تواصل مع المدير'); } } catch (e) {}
       let code, res;
       for (let i = 0; i < 3; i++) {
         code = genCode();
@@ -1220,6 +1235,7 @@ async function pageAuth(mode = 'login') {
       if (res.error) { btn.disabled = false; return toast(authErr(res.error.message)); }
       if (!res.data.session) { btn.disabled = false; return toast('الحساب يحتاج تفعيلاً من المدير'); }
       S.newCode = code;
+      try { await sb.rpc('register_device', { p_device: dev }); } catch (e) {}
       await loadSession(); renderNav(); go('#/code');
     };
     return;
