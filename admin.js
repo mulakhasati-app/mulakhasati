@@ -10,11 +10,11 @@ const admCache = {};
 
 async function pageAdmin(tab = 'payments') {
   if (!isAdmin()) { $app.innerHTML = '<div class="notice n-bad">هذه الصفحة للمدير فقط.</div>'; return; }
-  const tabs = [['payments', '💳 طلبات الدفع'], ['subs', '👥 المشتركون'], ['content', '📚 المحتوى والأسعار'], ['settings', '⚙️ الإعدادات'], ['stats', '📊 الإحصاءات']];
+  const tabs = [['payments', '💳 طلبات الدفع'], ['subs', '👥 المشتركون'], ['content', '📚 المحتوى والأسعار'], ['settings', '⚙️ الإعدادات'], ['accts', '🧑‍🎓 الحسابات'], ['stats', '📊 الإحصاءات']];
   $app.innerHTML = `<h1>لوحة المدير</h1>
     <div class="tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${k === tab ? 'on' : ''}">${l}</a>`).join('')}</div>
     <div id="adm"></div>`;
-  const fn = { payments: admPayments, subs: admSubs, content: admContent, settings: admSettings, stats: admStats }[tab] || admPayments;
+  const fn = { payments: admPayments, subs: admSubs, content: admContent, settings: admSettings, accts: admAccts, stats: admStats }[tab] || admPayments;
   await fn($('#adm'));
 }
 window.pageAdmin = pageAdmin;
@@ -857,6 +857,34 @@ async function admSettings(box) {
     ]);
     if (error) return toast('خطأ: ' + error.message);
     await loadSettings(); toast('تم الحفظ ✔');
+  };
+}
+
+/* =============== الحسابات =============== */
+async function admAccts(box) {
+  const { data, error } = await sb.rpc('admin_list_accounts');
+  if (error) { box.innerHTML = '<div class="notice n-info">شغّل ملف add-accounts.sql في سيباباز أولاً.<br>' + esc(error.message) + '</div>'; return; }
+  const rows = data || [];
+  const draw = term => {
+    const t = term.trim().toLowerCase();
+    const list = rows.filter(r => !t || [r.full_name, r.phone].join(' ').toLowerCase().includes(t));
+    $('#aclist').innerHTML = list.length ? list.map(r => `<div class="row"><div class="grow"><b>${esc(r.full_name || '—')}</b> <span class="muted small">${esc(r.phone || '')}</span><br>
+      <span class="small">${fmtDate(r.created_at)}${r.role === 'admin' ? ' · مدير' : ''}${r.device ? ' · هاتف: ' + esc(r.device.slice(0, 6)) : ''}</span></div>
+      <div class="actions">${r.role === 'admin' ? '' : `<button class="btn-sm btn-red" data-del="${r.id}">حذف</button>`}</div></div>`).join('')
+      : '<div class="notice n-info">لا توجد نتائج.</div>';
+  };
+  box.innerHTML = `<input type="text" id="acq" placeholder="ابحث بالاسم أو الهاتف" style="margin-bottom:10px">
+    <div class="muted small" style="margin-bottom:8px">عدد الحسابات: ${rows.length} (الأحدث أولاً)</div>
+    <div class="list" id="aclist"></div>`;
+  draw('');
+  $('#acq').oninput = e => draw(e.target.value);
+  box.onclick = async e => {
+    const b = e.target.closest('[data-del]'); if (!b) return;
+    const r = rows.find(x => x.id === b.dataset.del);
+    if (!confirm('حذف حساب «' + (r?.full_name || '') + '» نهائياً مع كل بياناته واشتراكه؟')) return;
+    const { error: er } = await sb.rpc('admin_delete_account', { p_uid: b.dataset.del });
+    if (er) return toast('خطأ: ' + er.message);
+    toast('تم الحذف ✔'); admAccts(box);
   };
 }
 
