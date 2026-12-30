@@ -46,3 +46,4 @@ self.addEventListener('fetch', e => {
     return e.respondWith(netFirst(req, 6000));                                             // المكتبة والخط
   // طلبات Supabase لا نتدخل فيها
 });
+
